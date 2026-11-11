@@ -2,6 +2,7 @@ import type { Prisma, Project } from "@roomdesigner/db";
 import { z } from "zod";
 import { AppError } from "../app-error";
 import type { ServiceContext } from "./context";
+import { requirePlan } from "./plan";
 
 export const projectNameSchema = z
   .string()
@@ -22,6 +23,7 @@ export async function createProject(
   input: CreateProjectInput,
 ): Promise<Project> {
   if (input.clientId !== undefined) {
+    await requirePlan(db, ctx, "pro-tools");
     const client = await db.client.findFirst({
       where: { id: input.clientId, workspaceId: ctx.workspaceId, deletedAt: null },
       select: { id: true },

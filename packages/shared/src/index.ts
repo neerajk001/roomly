@@ -63,3 +63,7 @@ export {
 export * from "./edit-target";
 export * from "./room-checklists";
 export * from "./room-assessment";
+export * from "./plans";
+export * from "./ai-usage";
+export { miniAnalysisCostMicros } from "@roomdesigner/estimate";
+export { averageCostMicros, billingMargin } from "@roomdesigner/estimate";

@@ -1,3 +1,4 @@
+import { requirePlan } from "./plan";
 import { randomBytes } from "node:crypto";
 import type { Prisma, TransactionClient } from "@roomdesigner/db";
 import { PrismaRuntime } from "@roomdesigner/db";
@@ -30,6 +31,7 @@ function newToken(): string {
 }
 
 export async function createProposal(db: Prisma, ctx: ServiceContext, input: ProposalInput) {
+  await requirePlan(db, ctx, "pro-tools");
   const parsed = proposalInputSchema.safeParse(input);
   if (!parsed.success) {
     throw new AppError(
@@ -130,6 +132,7 @@ export async function sendProposal(
   proposalId: string,
   expectedPdfStorageKey?: string,
 ): Promise<{ token: string }> {
+  await requirePlan(db, ctx, "pro-tools");
   return db.$transaction(
     async (tx) => {
       const { proposal, document } = await loadProposalDocument(tx, ctx.workspaceId, proposalId);
@@ -182,6 +185,7 @@ export async function updateProposalDraft(
   input: ProposalInput,
   expectedUpdatedAt: string,
 ): Promise<void> {
+  await requirePlan(db, ctx, "pro-tools");
   const parsed = proposalInputSchema.safeParse(input);
   const stamp = z.iso.datetime().safeParse(expectedUpdatedAt);
   if (!parsed.success || !stamp.success)

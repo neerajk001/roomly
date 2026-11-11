@@ -1,3 +1,4 @@
+import { requirePlan } from "./plan";
 import { randomBytes } from "node:crypto";
 import type { Prisma } from "@roomdesigner/db";
 import { z } from "zod";
@@ -50,6 +51,7 @@ export async function createBriefLink(
   ctx: ServiceContext,
   input: { clientId: string; expiresInDays?: number },
 ): Promise<{ id: string; token: string; expiresAt: Date | null }> {
+  await requirePlan(db, ctx, "pro-tools");
   const client = await db.client.findFirst({
     where: { id: input.clientId, workspaceId: ctx.workspaceId, deletedAt: null },
     select: { id: true },

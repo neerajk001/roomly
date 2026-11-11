@@ -13,6 +13,7 @@ export const renderParamsSchema = z
     roomAssessment: roomAssessmentRecordSchema.optional(),
     renderStage: z.enum(["checking-room", "generating"]).optional(),
     adviceSpendByDay: z.record(z.string(), z.number().int().nonnegative().safe()).optional(),
+    analysisCostMicrosByDay: z.record(z.string(), z.number().int().nonnegative().safe()).optional(),
     sourceOutputId: z.string().optional(),
     includeItems: roomIncludeItemsSchema.optional(),
     editTarget: editTargetSchema.optional(),

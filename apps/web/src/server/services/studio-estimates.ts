@@ -1,3 +1,4 @@
+import { requirePlan } from "./plan";
 import type { Prisma } from "@roomdesigner/db";
 import {
   computeEstimate,
@@ -54,6 +55,7 @@ export async function saveStudioEstimate(
   ctx: ServiceContext,
   input: SaveEstimateInput,
 ): Promise<SavedEstimate> {
+  await requirePlan(db, ctx, "pro-tools");
   const parsed = saveEstimateSchema.safeParse(input);
   if (!parsed.success) {
     throw new AppError(

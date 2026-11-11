@@ -32,11 +32,13 @@ export async function GET(
     }
 
     const plan = await getPlanState(prisma, ctx.workspace.id);
-    if (plan === "PAID") {
+    if (plan.plan !== "FREE") {
       const signed = await presignGet(
         output.asset.storageKey,
         variant === "download" ? 300 : 3600,
-        variant === "download" ? { downloadName: `concept-${String(output.index + 1)}.jpg` } : undefined,
+        variant === "download"
+          ? { downloadName: `concept-${String(output.index + 1)}.jpg` }
+          : undefined,
       );
       return NextResponse.redirect(signed, 302);
     }

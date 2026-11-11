@@ -1,5 +1,11 @@
 # Current project status
 
+V5 billing implementation began on 2026-11-11. The [foundation batch](design/billing-batch-1.md)
+adds typed offers, account-level trial claims, subscription state/guards and cost
+reporting. Enforcement remains disabled during rollout. Checkout, payment webhooks,
+billing UI, merchant acceptance and sandbox/live validation are not yet delivered;
+this application is not ready to accept payments.
+
 Updated 2026-11-10. This page describes the checked-in implementation. Dated
 summaries and `DECISIONS.md` retain historical evidence; the V1–V6 phase checklists
 remain the review gates and must not be treated as proof of production readiness.

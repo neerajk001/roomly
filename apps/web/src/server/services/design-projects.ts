@@ -4,6 +4,7 @@ import { ROOM_CHECKLISTS, getStyle } from "@roomdesigner/shared";
 import { roomTypeSchema } from "./rooms";
 import type { ServiceContext } from "./context";
 import { AppError } from "../app-error";
+import { requirePlan } from "./plan";
 
 const optionalMm = z.number().int().min(100).max(30000).nullable().optional();
 export const designProjectSchema = z.object({
@@ -30,6 +31,7 @@ export async function createDesignProject(
 ) {
   const data = designProjectSchema.parse(input);
   if (data.clientId) {
+    await requirePlan(db, ctx, "pro-tools");
     const client = await db.client.findFirst({
       where: { id: data.clientId, workspaceId: ctx.workspaceId, deletedAt: null },
       select: { id: true },

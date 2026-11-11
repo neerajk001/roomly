@@ -1,3 +1,4 @@
+import { requirePlan } from "./plan";
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@roomdesigner/db";
 import { getObject, putObject, makeWebVersion } from "@roomdesigner/storage";
@@ -7,6 +8,7 @@ import type { ServiceContext } from "./context";
 import { loadProposalDocument } from "./proposal-snapshot";
 
 export async function buildProposalPdf(db: Prisma, ctx: ServiceContext, proposalId: string) {
+  await requirePlan(db, ctx, "pro-tools");
   const { proposal, document } = await loadProposalDocument(db, ctx.workspaceId, proposalId);
   if (proposal.status !== "DRAFT" && proposal.pdfStorageKey !== null)
     return { buffer: await getObject(proposal.pdfStorageKey), proposal, document };

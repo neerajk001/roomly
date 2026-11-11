@@ -189,20 +189,19 @@ export async function getConceptAdvice(
     includeItems: preferences.includeItems ?? [],
   };
   try {
-    const content = conceptAdviceContentSchema.parse(
-      await provider.suggest({
-        image: image.data,
-        mime: image.mime,
-        context,
-        ...(selectedImages.length ? { selectedImages } : {}),
-      }),
-    );
+    const suggested = await provider.suggest({
+      image: image.data,
+      mime: image.mime,
+      context,
+      ...(selectedImages.length ? { selectedImages } : {}),
+    });
+    const content = conceptAdviceContentSchema.parse(suggested);
     const advice = conceptAdviceSchema.parse({
       ...content,
       source: provider.source,
       preparedAt: new Date().toISOString(),
     });
-    await finish(advice);
+    await finish(advice, suggested.analysisCostMicros);
     return advice;
   } catch {
     await finish(null).catch(() => undefined);
@@ -213,12 +212,20 @@ export async function getConceptAdvice(
     );
   }
 
-  async function finish(advice: ConceptAdvice | null) {
+  async function finish(advice: ConceptAdvice | null, cost?: number) {
     await db.$transaction(async (tx) => {
       const rows = await tx.$queryRaw<
         { params: unknown }[]
       >`SELECT "params" FROM "RenderJob" WHERE "id" = ${jobId} AND "workspaceId" = ${ctx.workspaceId} FOR UPDATE`;
       const metadata = metadataSchema.parse(rows[0]?.params);
+      const costs = z
+        .record(z.string(), z.number().int().nonnegative().safe())
+        .parse(metadata.analysisCostMicrosByDay ?? {});
+      if (provider.source === "ai" && cost !== undefined) {
+        const amount = z.number().int().nonnegative().safe().parse(cost);
+        const day = new Date().toISOString().slice(0, 10);
+        costs[day] = (costs[day] ?? 0) + amount;
+      }
       const map = adviceMapSchema.parse(metadata.conceptAdvice ?? {});
       const entry = map[cacheKey];
       if (!entry || entry.requestId !== requestId)
@@ -228,7 +235,13 @@ export async function getConceptAdvice(
         : { ...entry, status: "failed" };
       await tx.renderJob.update({
         where: { id: jobId, workspaceId: ctx.workspaceId },
-        data: { params: { ...metadata, conceptAdvice: map } },
+        data: {
+          params: {
+            ...metadata,
+            conceptAdvice: map,
+            ...(Object.keys(costs).length ? { analysisCostMicrosByDay: costs } : {}),
+          },
+        },
       });
     });
   }

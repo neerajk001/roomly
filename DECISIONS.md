@@ -1,5 +1,23 @@
 # DECISIONS.md
 
+## 2026-11-11 — V5 foundation implementation
+
+- User authorized implementation of accepted Dodo plans; retain G2/V4 fidelity as open live-release checks.
+- Configure Free 3 once, Home $12/24, Pro $29/60 and top-up $12/24 in one shared module.
+- Preserve every existing ledger balance, room and saved design.
+- Resolve paid status from subscriptions, never Studio mode; include paid-through cancellation and five-day failure grace.
+- Keep billing enforcement disabled during incomplete checkout rollout; explicitly test enabled guards.
+- Add durable per-user signup claims and account row locking for concurrent retries and workspace replacement.
+- Backfill claims from existing signup grants without changing ledger amounts.
+- Require verified accounts for new grants; fix production allowance to three while allowing dev/test overrides.
+- Add integer financial calculations and a read-only tenant-scoped cost-report CLI.
+- Follow official Prisma v7 transaction docs; unversioned docs describe incompatible v8 and are not applicable to this pinned client.
+- Test entitlements, grants, legacy preservation and finance using fake providers only.
+- Document environment/rollout, run required checks and commit this task before proceeding to checkout.
+- User selected manual review for customer cash refunds after credit use. Do not build automatic cash refunds; provider refund/dispute notifications still require ledger reconciliation. Failed image-generation credit refunds remain automatic.
+- Foundation verification: final typecheck/lint/test pass across all 11 packages, including 85 web, 25 worker, 28 AI, 36 shared, 4 auth and 10 config tests. New analysis usage is token-priced for the configured mini aliases; absent/unknown/failed-call usage is explicitly unknown, not a fabricated zero. Daily spend preserves the higher of reservations or recorded analysis cost, with UTC day bounds and no double counting; cache/stage/diversity paths retain metadata. The read-only CLI runs and source/docs checks pass. A prior in-flight test process had loaded old accounting before edits; only the clean final passing run is verification. The additive migration and generated client are applied; local future signup allowance is now three, with no existing balance edits. No payment, paid API call or deployment occurred. First three V5 configuration tasks are ticked; end-to-end feature gating/payment and measured live margin acceptance remain pending.
+
+
 ## 2026-11-11 — Billing implementation plan
 
 - User accepted the simple Dodo/pricing recommendation and requested the implementation plan.

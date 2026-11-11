@@ -21,6 +21,7 @@ import {
 } from "@roomdesigner/shared";
 import { z } from "zod";
 import { AppError } from "../app-error";
+import { requirePlan } from "./plan";
 import { enqueueRender } from "../queue";
 import type { ServiceContext } from "./context";
 
@@ -151,6 +152,8 @@ export async function createRender(
     throw new AppError("EMAIL_NOT_VERIFIED", "Verify your email address first.", 403);
   }
   const configuration = getServerEnv();
+  if (input.quality === "final") await requirePlan(db, ctx, "high-quality");
+  if (input.variations > 3) await requirePlan(db, ctx, "four-variations");
   if (
     input.kind === "RESTYLE" &&
     configuration.IMAGE_PROVIDER === "openai" &&

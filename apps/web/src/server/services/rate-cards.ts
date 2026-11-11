@@ -3,6 +3,7 @@ import { defaultRateItems } from "@roomdesigner/shared";
 import { z } from "zod";
 import { AppError } from "../app-error";
 import type { ServiceContext } from "./context";
+import { requirePlan } from "./plan";
 
 export const RATE_UNITS = [
   "AREA_FLOOR",
@@ -45,22 +46,28 @@ export async function createRateCard(db: Prisma, ctx: ServiceContext, name: stri
     where: { id: ctx.workspaceId },
     select: { currency: true },
   });
-  return db.rateCard.create({
-    data: {
-      workspaceId: ctx.workspaceId,
-      name: valid.data,
-      currency: workspace.currency,
-      items: {
-        create: defaultRateItems(workspace.currency).map((item, index) => ({
-          ...item,
-          sortOrder: index,
-        })),
+  return db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Workspace" WHERE id = ${ctx.workspaceId} FOR UPDATE`;
+    if ((await tx.rateCard.count({ where: { workspaceId: ctx.workspaceId } })) > 0)
+      await requirePlan(tx, ctx, "pro-tools");
+    return tx.rateCard.create({
+      data: {
+        workspaceId: ctx.workspaceId,
+        name: valid.data,
+        currency: workspace.currency,
+        items: {
+          create: defaultRateItems(workspace.currency).map((item, index) => ({
+            ...item,
+            sortOrder: index,
+          })),
+        },
       },
-    },
+    });
   });
 }
 
 export async function setDefaultRateCard(db: Prisma, ctx: ServiceContext, id: string) {
+  await requirePlan(db, ctx, "pro-tools");
   await db.$transaction(async (tx) => {
     await tx.workspace.updateMany({
       where: { id: ctx.workspaceId },
@@ -163,6 +170,7 @@ export async function updateRateCard(
   id: string,
   input: RateCardInput,
 ): Promise<void> {
+  await requirePlan(db, ctx, "pro-tools");
   const parsed = rateCardInputSchema.safeParse(input);
   if (!parsed.success) {
     throw new AppError(

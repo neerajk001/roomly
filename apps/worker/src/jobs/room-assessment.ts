@@ -130,12 +130,17 @@ export async function assessRoomBeforeGeneration(
       provider.source === "demo"
         ? { data: input.image, mime: "image/jpeg" }
         : await makeWebVersion(input.image, 1024);
+    const assessed = await provider.assess({
+      image: thumb.data,
+      mime: thumb.mime,
+      context: input.context,
+    });
     const content = validateRoomAssessment(
-      await provider.assess({ image: thumb.data, mime: thumb.mime, context: input.context }),
+      assessed,
       input.context.requestedItems.map((item) => item.key),
     );
     const result = roomAssessmentSchema.parse({ ...content, source: provider.source });
-    await finish(result);
+    await finish(result, assessed.analysisCostMicros);
     return result;
   } catch {
     await finish(null).catch(() => undefined);
@@ -145,13 +150,19 @@ export async function assessRoomBeforeGeneration(
       "permanent",
     );
   }
-  async function finish(result: RoomAssessment | null) {
+  async function finish(result: RoomAssessment | null, cost?: number) {
     await db.$transaction(async (tx) => {
       const rows = await tx.$queryRaw<
         { params: unknown }[]
       >`SELECT "params" FROM "RenderJob" WHERE "id"=${input.jobId} AND "workspaceId"=${input.workspaceId} AND "status"='RUNNING' FOR UPDATE`;
       if (!rows[0]) throw new Error("Assessment job no longer running");
       const metadata = metadataSchema.parse(rows[0].params);
+      const costs = spendsSchema.parse(metadata.analysisCostMicrosByDay ?? {});
+      if (provider.source === "ai" && cost !== undefined) {
+        const amount = z.number().int().nonnegative().safe().parse(cost);
+        const day = new Date().toISOString().slice(0, 10);
+        costs[day] = (costs[day] ?? 0) + amount;
+      }
       const record = roomAssessmentRecordSchema.parse(metadata.roomAssessment);
       if (record.fingerprint !== fingerprint || record.status !== "checking")
         throw new Error("Assessment superseded");
@@ -160,6 +171,7 @@ export async function assessRoomBeforeGeneration(
         data: {
           params: {
             ...metadata,
+            ...(Object.keys(costs).length ? { analysisCostMicrosByDay: costs } : {}),
             roomAssessment: {
               ...record,
               status: result ? "ready" : "failed",

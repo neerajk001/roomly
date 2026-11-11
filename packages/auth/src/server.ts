@@ -15,9 +15,8 @@ const googleCredentials =
     ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET }
     : undefined;
 
-const trustedOrigins = env.BETTER_AUTH_URL !== undefined
-  ? [env.APP_URL, env.BETTER_AUTH_URL]
-  : [env.APP_URL];
+const trustedOrigins =
+  env.BETTER_AUTH_URL !== undefined ? [env.APP_URL, env.BETTER_AUTH_URL] : [env.APP_URL];
 
 /** Fixed OTP for Playwright runs only; never active in production. */
 const e2eOtp = env.NODE_ENV !== "production" && process.env.E2E === "1" ? "123456" : undefined;
@@ -53,13 +52,13 @@ export const auth = betterAuth({
     user: {
       create: {
         after: async (user) => {
-          await bootstrapWorkspace(user);
           // Email OTP and social sign-in both prove email ownership, so accounts
           // created through them are verified. Password auth is disabled.
           await prisma.user.update({
             where: { id: user.id },
             data: { emailVerified: true },
           });
+          await bootstrapWorkspace(user);
         },
       },
     },

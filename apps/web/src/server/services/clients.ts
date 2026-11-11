@@ -1,3 +1,4 @@
+import { requirePlan } from "./plan";
 import type { Prisma, Client } from "@roomdesigner/db";
 import { z } from "zod";
 import { AppError } from "../app-error";
@@ -35,6 +36,7 @@ export async function createClient(
   ctx: ServiceContext,
   input: ClientInput,
 ): Promise<Client> {
+  await requirePlan(db, ctx, "pro-tools");
   const valid = validate(input);
   return db.client.create({
     data: {
@@ -132,6 +134,7 @@ export async function updateClient(
   clientId: string,
   input: ClientInput,
 ): Promise<Client> {
+  await requirePlan(db, ctx, "pro-tools");
   const valid = validate(input);
   const updated = await db.client.updateMany({
     where: { id: clientId, workspaceId: ctx.workspaceId, deletedAt: null },

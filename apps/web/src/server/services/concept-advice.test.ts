@@ -129,7 +129,9 @@ async function clearAdvice() {
     throw new Error("Invalid fixture metadata");
   await prisma.renderJob.update({
     where: { id: jobId, workspaceId },
-    data: { params: { ...data, conceptAdvice: {}, adviceSpendByDay: {} } },
+    data: {
+      params: { ...data, conceptAdvice: {}, adviceSpendByDay: {}, analysisCostMicrosByDay: {} },
+    },
   });
 }
 
@@ -176,6 +178,26 @@ describe("image-specific advice service", () => {
       _sum: { delta: true },
     });
     expect(balance._sum.delta).toBe(12);
+  });
+  it("records successful analysis usage once while keeping the separate spend reservation", async () => {
+    await clearAdvice();
+    const suggest = vi.fn(async () => ({ ...content, analysisCostMicros: 120 }));
+    const selected: ConceptAdviceProvider = { source: "ai", suggest };
+    const deps = {
+      provider: selected,
+      download: async () => image,
+      callBudgetMicros: 100,
+      dailyLimitMicros: 1000000000,
+    };
+    await getConceptAdvice(prisma, ctx(), input(), deps);
+    await getConceptAdvice(prisma, ctx(), input(), deps);
+    expect(suggest).toHaveBeenCalledTimes(1);
+    const job = await prisma.renderJob.findFirstOrThrow({ where: { id: jobId, workspaceId } });
+    const day = new Date().toISOString().slice(0, 10);
+    expect(job.params).toMatchObject({
+      analysisCostMicrosByDay: { [day]: 120 },
+      adviceSpendByDay: { [day]: 100 },
+    });
   });
   it("does not duplicate a provider request under simultaneous clicks", async () => {
     await clearAdvice();

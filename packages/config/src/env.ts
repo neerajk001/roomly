@@ -115,6 +115,10 @@ export const serverEnvSchema = z
     EMAIL_FROM: optionalString,
 
     // billing (V5)
+    BILLING_ENFORCEMENT: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((v) => v === "true"),
     BILLING_PROVIDER: optionalString,
     BILLING_API_KEY: optionalString,
     BILLING_WEBHOOK_SECRET: optionalString,
@@ -126,6 +130,12 @@ export const serverEnvSchema = z
     SENTRY_DSN: optionalString,
   })
   .superRefine((env, ctx) => {
+    if (env.NODE_ENV === "production" && env.SIGNUP_FREE_CREDITS !== 3)
+      ctx.addIssue({
+        code: "custom",
+        path: ["SIGNUP_FREE_CREDITS"],
+        message: "Production trial allowance must be 3 credits.",
+      });
     if (env.ADVICE_PROVIDER === "openai" && (!env.OPENAI_API_KEY || !env.OPENAI_ADVICE_MODEL))
       ctx.addIssue({
         code: "custom",

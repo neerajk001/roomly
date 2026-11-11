@@ -9,6 +9,7 @@ export {
   parseMoneyInput,
   formatMoneyInput,
 } from "./decimal-input";
+export * from "./billing";
 export {
   displayRateMinor,
   parseDisplayRate,

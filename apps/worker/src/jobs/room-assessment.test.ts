@@ -1,6 +1,6 @@
 import sharp from "sharp";
 import { beforeAll, afterAll, it, expect, vi } from "vitest";
-import { prisma } from "@roomdesigner/db";
+import { prisma, dailyAiSpendMicros } from "@roomdesigner/db";
 import { createDemoRoomAssessmentProvider, type RoomAssessmentProvider } from "@roomdesigner/ai";
 import { assessRoomBeforeGeneration } from "./room-assessment";
 let workspaceId = "",
@@ -94,7 +94,11 @@ async function provider(): Promise<RoomAssessmentProvider & { assess: ReturnType
     mime: "image/png",
     context,
   });
-  return { source: "ai", model: "mock-vision", assess: vi.fn(async () => content) };
+  return {
+    source: "ai",
+    model: "mock-vision",
+    assess: vi.fn(async () => ({ ...content, analysisCostMicros: 120 })),
+  };
 }
 it("scopes job/source access before invoking a provider", async () => {
   await reset();
@@ -129,7 +133,25 @@ it("caches exact context on retries, preserves spend and rejects stale reuse", a
   const job = await prisma.renderJob.findFirstOrThrow({ where: { id: jobId, workspaceId } });
   expect(job.params).toMatchObject({
     adviceSpendByDay: { [new Date().toISOString().slice(0, 10)]: 100 },
+    analysisCostMicrosByDay: { [new Date().toISOString().slice(0, 10)]: 120 },
   });
+});
+it("guards the higher of recorded analysis cost and allowance without double counting", async () => {
+  await reset();
+  const day = "1999-01-01";
+  await prisma.renderJob.update({
+    where: { id: jobId, workspaceId },
+    data: {
+      createdAt: new Date(day),
+      params: { adviceSpendByDay: { [day]: 100 }, analysisCostMicrosByDay: { [day]: 200 } },
+    },
+  });
+  expect(await dailyAiSpendMicros(prisma, new Date(day))).toBe(200);
+  await prisma.renderJob.update({
+    where: { id: jobId, workspaceId },
+    data: { params: { adviceSpendByDay: { [day]: 300 }, analysisCostMicrosByDay: { [day]: 200 } } },
+  });
+  expect(await dailyAiSpendMicros(prisma, new Date(day))).toBe(300);
 });
 it("prevents simultaneous duplicate calls and never retries a failed assessment", async () => {
   await reset();

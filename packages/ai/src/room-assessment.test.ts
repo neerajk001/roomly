@@ -21,6 +21,26 @@ const context = {
   notes: "Leave room for reading",
 };
 describe("room assessment providers", () => {
+  it("returns metered analysis cost alongside the validated assessment", async () => {
+    const demo = await createDemoRoomAssessmentProvider().assess({
+      image: Buffer.from("fake"),
+      mime: "image/jpeg",
+      context,
+    });
+    parse.mockResolvedValue({
+      output_parsed: demo,
+      usage: {
+        input_tokens: 1000,
+        output_tokens: 100,
+        input_tokens_details: { cached_tokens: 200 },
+      },
+    });
+    const result = await createOpenAIRoomAssessmentProvider({
+      apiKey: "fake",
+      model: "gpt-5.4-mini",
+    }).assess({ image: Buffer.from("fake"), mime: "image/jpeg", context });
+    expect(result.analysisCostMicros).toBe(1065);
+  });
   it("labels the fake assessor as demo without claiming to inspect pixels", async () => {
     const p = createDemoRoomAssessmentProvider();
     const result = await p.assess({ image: Buffer.from("fake"), mime: "image/jpeg", context });

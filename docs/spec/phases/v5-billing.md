@@ -11,7 +11,7 @@
 
 ## 1. Plan configuration
 
-- [ ] `packages/shared/src/plans.ts`: typed config, no hard-coded prices in code paths.
+- [x] `packages/shared/src/plans.ts`: typed config, no hard-coded prices in code paths.
 
 ```ts
 export const PLANS = {
@@ -21,8 +21,8 @@ export const PLANS = {
 } as const;
 ```
 
-- [ ] Top-up packs config (credits and price per pack), also from G5.
-- [ ] `getPlanState(ctx)` returns `{ plan, status, periodEnd }` from `Subscription` (FREE if none or canceled past period end).
+- [x] Top-up packs config (credits and price per pack), also from G5.
+- [x] `getPlanState(ctx)` returns `{ plan, status, periodEnd }` from `Subscription` (FREE if none or canceled past period end).
 - [ ] `requirePlan(ctx, feature)` used on the server for: removing the watermark, Pro tools (clients, rate cards beyond 1, proposals, brief links), higher variation counts, high quality renders. Mode is NOT a gate.
 
 ## 2. Billing package

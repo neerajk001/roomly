@@ -10,6 +10,23 @@ const validEnv = {
 };
 
 describe("serverEnvSchema", () => {
+  it("requires the approved production trial allowance and validates the rollout switch", () => {
+    expect(serverEnvSchema.parse(validEnv).BILLING_ENFORCEMENT).toBe(false);
+    expect(
+      serverEnvSchema.parse({ ...validEnv, BILLING_ENFORCEMENT: "true" }).BILLING_ENFORCEMENT,
+    ).toBe(true);
+    expect(
+      serverEnvSchema.safeParse({ ...validEnv, NODE_ENV: "production", SIGNUP_FREE_CREDITS: "12" })
+        .success,
+    ).toBe(false);
+    expect(
+      serverEnvSchema.safeParse({ ...validEnv, NODE_ENV: "production", SIGNUP_FREE_CREDITS: "3" })
+        .success,
+    ).toBe(true);
+    expect(serverEnvSchema.safeParse({ ...validEnv, BILLING_ENFORCEMENT: "yes" }).success).toBe(
+      false,
+    );
+  });
   it("isolates queues using a validated schema identifier", () => {
     expect(serverEnvSchema.parse(validEnv).QUEUE_SCHEMA).toBe("pgboss");
     expect(serverEnvSchema.parse({ ...validEnv, QUEUE_SCHEMA: "pgboss_e2e" }).QUEUE_SCHEMA).toBe(

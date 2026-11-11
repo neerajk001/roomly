@@ -7,6 +7,7 @@ import {
   type EditRegion,
 } from "@roomdesigner/shared";
 import { getServerEnv } from "@roomdesigner/config/env";
+import { recordedAnalysisCost } from "./analysis-cost";
 
 export interface AdviceContext {
   selectedRegions?: EditRegion[];
@@ -27,7 +28,7 @@ export interface ConceptAdviceProvider {
     mime: string;
     context: AdviceContext;
     selectedImages?: { image: Buffer; mime: string }[];
-  }): Promise<ConceptAdviceContent>;
+  }): Promise<ConceptAdviceContent & { analysisCostMicros?: number }>;
 }
 
 export const CONCEPT_ADVICE_INSTRUCTIONS =
@@ -97,7 +98,9 @@ export function createOpenAIAdviceProvider(options: {
         ],
         text: { format: zodTextFormat(conceptAnalysisSchema, "concept_advice") },
       });
-      return conceptAdviceContentSchema.parse(response.output_parsed);
+      const content = conceptAdviceContentSchema.parse(response.output_parsed);
+      const analysisCostMicros = recordedAnalysisCost(options.model, response.usage);
+      return { ...content, ...(analysisCostMicros === undefined ? {} : { analysisCostMicros }) };
     },
   };
 }

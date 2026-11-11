@@ -1,23 +1,37 @@
 import type { Prisma } from "@roomdesigner/db";
-
-export type PlanState = "FREE" | "PAID";
+import { getServerEnv } from "@roomdesigner/config/env";
+import { resolvePlanState, planAllows, type PlanFeature } from "@roomdesigner/shared";
+import { AppError } from "../app-error";
+import type { ServiceContext } from "./context";
 
 /**
- * Plan state for gating. V3 has no plans yet, so every workspace is FREE.
- * V5 will read the Subscription row; this helper stays the single source.
+ * Subscription state is independent of Home/Studio mode and fails closed on expiry.
  */
-export async function getPlanState(db: Prisma, workspaceId: string): Promise<PlanState> {
-  const workspace = await db.workspace.findFirst({
-    where: { id: workspaceId },
-    select: { type: true },
-  });
-  // V4 rule: Pro (STUDIO) workspaces never get the platform watermark. V5 refines with plans.
-  if (workspace?.type === "STUDIO") return "PAID";
-
+export async function getPlanState(
+  db: Pick<Prisma, "subscription">,
+  workspaceId: string,
+  now = new Date(),
+) {
   const subscription = await db.subscription.findUnique({
     where: { workspaceId },
-    select: { status: true },
+    select: { plan: true, status: true, currentPeriodEnd: true, pastDueSince: true },
   });
-  if (subscription === null) return "FREE";
-  return subscription.status === "ACTIVE" || subscription.status === "TRIALING" ? "PAID" : "FREE";
+  return resolvePlanState(subscription, now);
+}
+
+export async function requirePlan(
+  db: Pick<Prisma, "subscription">,
+  ctx: ServiceContext,
+  feature: PlanFeature,
+): Promise<void> {
+  if (!getServerEnv().BILLING_ENFORCEMENT) return;
+  const state = await getPlanState(db, ctx.workspaceId);
+  if (!planAllows(state.plan, feature))
+    throw new AppError(
+      "PLAN_REQUIRED",
+      feature === "pro-tools"
+        ? "Upgrade to Pro to use this feature."
+        : "Upgrade your plan to use this feature.",
+      402,
+    );
 }

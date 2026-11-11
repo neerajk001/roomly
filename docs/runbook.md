@@ -233,3 +233,22 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --rem
 
 Insert an `ADJUSTMENT` ledger row with a note; balance is `SUM(delta)` and the
 ledger is append-only.
+
+## Billing rollout foundation
+
+See [billing batch 1](design/billing-batch-1.md). Apply the additive migration and
+regenerate Prisma before running the new bootstrap/plan code; restart web and
+worker to avoid a cached older Prisma client. Historical trial claims are
+backfilled without changing any credit balances.
+
+Keep `BILLING_ENFORCEMENT=false` until checkout, payment webhooks, paid entitlements
+and sandbox journeys are verified. Production signup allowance must be 3;
+dev/test overrides are supported. This flag must be explicitly enabled and tested
+before accepting live purchases. No Dodo account or live credentials are configured
+by the foundation batch.
+
+Run `pnpm report:costs -- --all-workspaces` or
+`pnpm report:costs -- --workspace=ID` from the repo root. Treat this as an internal
+administrative report. Projection assumptions and missing usage are printed;
+recorded costs and allowances are not interchangeable, and projections are not
+actual revenue/net profit. Cash refunds are reviewed manually.

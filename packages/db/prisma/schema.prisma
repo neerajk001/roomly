@@ -129,6 +129,7 @@ model User {
   accounts             Account[]
   ownedWorkspaces      Workspace[]       @relation("WorkspaceOwner")
   workspaceMemberships WorkspaceMember[]
+  signupCreditClaim    SignupCreditClaim?
 
   @@unique([email])
   @@map("user")
@@ -551,6 +552,7 @@ model Subscription {
   plan                   String
   status                 SubscriptionStatus
   currentPeriodEnd       DateTime?
+  pastDueSince           DateTime?
   createdAt              DateTime           @default(now())
   updatedAt              DateTime           @updatedAt
 }
@@ -560,6 +562,13 @@ model WebhookEvent {
   provider    String
   type        String
   processedAt DateTime @default(now())
+}
+
+// Survives workspace deletion; removed only when the account is deleted.
+model SignupCreditClaim {
+  userId    String @id
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
 }
 model RateLimit {
   key     String   @id

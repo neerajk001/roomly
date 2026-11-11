@@ -1,5 +1,22 @@
 # DECISIONS.md
 
+## 2026-11-11 — Billing and production research
+
+- User requested exploration and pricing recommendations before implementation.
+- Confirmed business/payout country India and worldwide customer audience.
+- Read V5/V6 requirements and inspect the existing billing, subscription, credits and plan helpers.
+- Compare current official gateway/Merchant of Record pricing and eligibility.
+- Run an owner-requested aggregate read-only cost audit; scope child tenant reads per workspace.
+- Separate recorded image cost, analysis allowances and hypothetical operating budgets.
+- Propose three signup credits, two paid tiers and one top-up without changing runtime grants.
+- Keep G4 provider selection and G5 final prices/credits pending human approval.
+- Recommend Dodo for explicit AI credit support; retain Paddle as an alternative, subject to merchant approval.
+- Record any approved Dodo implementation as a deviation from the original Stripe/Paddle shortlist.
+- Plan production work after V5 review; retain current VPS/managed-database/storage topology and open fidelity/review gates.
+- Save the reviewable proposal in `docs/billing-launch-proposal.md`; no checkout, account onboarding, payment, deployment or provider configuration changes in this research task.
+- Research verification: all 11 package typecheck/lint/test tasks pass with fake providers (cached); the read-only aggregate audit made no provider calls. Observed 19 real low-quality outputs and 5 real high-quality edits; excluded one fake-model output stored under an OpenAI provider label. Local signup grant is 12 while schema default is 3 and marketing claims 10; no grant was changed. Candidate $12/24-credit Home and $29/60-credit Pro plans meet 60% contribution in the explicitly hypothetical stress scenario, not measured net profit or final G5 acceptance. Current official provider/eligibility/AI pricing sources are linked in the proposal. G4/G5 and production sign-off remain open.
+
+
 ## 2026-11-10 — Reduce photo rejection friction
 
 - Apply the user's request to relax photo requirements as V4 maintenance.

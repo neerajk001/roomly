@@ -1,5 +1,21 @@
 # DECISIONS.md
 
+## 2026-11-11 — Billing implementation plan
+
+- User accepted the simple Dodo/pricing recommendation and requested the implementation plan.
+- Use Dodo as the selected implementation target, recording the departure from the original Stripe/Paddle shortlist.
+- Carry forward Free 3 once, Home Plus $12/24 monthly, Pro $29/60 monthly and $12/24 top-up.
+- Keep draft/final costs at 1/3 credits; reconcile marketing, shared configuration and future signup grants.
+- Do not remove existing users' earned credits or reset their rooms/history during rollout.
+- Finish the reusable real-cost report and actual analysis-cost accounting before validating launch margins.
+- Implement V5 in ordered, independently checked tasks; do not declare outstanding V4 review complete.
+- Use our existing ledger as authoritative; Dodo supplies payments/subscriptions, not a second spend balance.
+- Test checkout, grants, renewals, cancellation and refund/dispute handling in sandbox before live use.
+- Merchant onboarding/payout approval and the measured G5 margin condition remain live-release prerequisites.
+- Keep V6 deployment/hardening after V5 review and use the already selected VPS/managed-services topology.
+- Save the task-level plan in `docs/billing-implementation-plan.md`; this turn changes documentation only.
+
+
 ## 2026-11-11 — Billing and production research
 
 - User requested exploration and pricing recommendations before implementation.

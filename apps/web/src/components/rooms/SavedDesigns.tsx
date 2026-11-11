@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { z } from "zod";
 import { prisma } from "@roomdesigner/db";
-import { presignGet } from "@roomdesigner/storage";
+import { renderDelivery } from "@/server/services/render-delivery";
 import { ROOM_CHECKLISTS, STYLES, getStyle, outputStyleKey } from "@roomdesigner/shared";
 import { requireWorkspace } from "@/server/auth/session";
 
@@ -18,6 +18,7 @@ export async function SavedDesigns({
 }) {
   const query = querySchema.parse(await searchParams);
   const { workspace } = await requireWorkspace();
+  const outputUrl = await renderDelivery(prisma, workspace.id);
   const saved = await prisma.renderOutput.findMany({
     where: {
       isFavorite: true,
@@ -57,7 +58,11 @@ export async function SavedDesigns({
   const visible = await Promise.all(
     filtered.slice((query.page - 1) * 24, query.page * 24).map(async (output) => ({
       ...output,
-      url: await presignGet(output.thumbAsset?.storageKey ?? output.asset.storageKey),
+      url: await outputUrl(
+        output.id,
+        output.thumbAsset?.storageKey ?? output.asset.storageKey,
+        true,
+      ),
     })),
   );
   const pageHref = (page: number) =>

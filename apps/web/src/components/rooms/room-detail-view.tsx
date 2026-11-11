@@ -27,6 +27,7 @@ import { requireWorkspace } from "@/server/auth/session";
 import { getRoom, openingListSchema } from "@/server/services/rooms";
 import { RoomForm } from "@/components/projects/room-form";
 import { listRoomRenderJobs } from "@/server/services/render-history";
+import { renderDelivery, renderSourceDelivery } from "@/server/services/render-delivery";
 import Link from "next/link";
 
 const ROOM_LABELS: Record<string, string> = {
@@ -59,6 +60,7 @@ export async function RoomDetailView({
   basePath: "/app" | "/studio";
 }) {
   const { user, workspace } = await requireWorkspace();
+  const outputUrl = await renderDelivery(prisma, workspace.id);
   const detail = await getRoom(prisma, { userId: user.id, workspaceId: workspace.id }, roomId);
 
   const photos = await Promise.all(
@@ -87,7 +89,14 @@ export async function RoomDetailView({
       notes: savedRoomRequest(job.params),
       sourceUrl:
         job.sourceAsset.workspaceId === workspace.id
-          ? await presignGet(job.sourceAsset.storageKey)
+          ? await renderSourceDelivery(
+              prisma,
+              workspace.id,
+              job.kind,
+              job.sourceAssetId,
+              job.sourceAsset.storageKey,
+              outputUrl,
+            )
           : undefined,
       roomAssessment: savedRoomAssessment(job.params),
       renderStage: savedRenderStage(job.params),
@@ -112,8 +121,12 @@ export async function RoomDetailView({
             output.index,
           ),
           isFavorite: output.isFavorite,
-          url: await presignGet(output.asset.storageKey),
-          thumbUrl: await presignGet(output.thumbAsset?.storageKey ?? output.asset.storageKey),
+          url: await outputUrl(output.id, output.asset.storageKey),
+          thumbUrl: await outputUrl(
+            output.id,
+            output.thumbAsset?.storageKey ?? output.asset.storageKey,
+            true,
+          ),
         })),
       ),
     })),

@@ -1,5 +1,19 @@
 # DECISIONS.md
 
+## 2026-11-11 — V5 reporting and release verification plan
+
+- Start after the customer-billing task passes required checks and is committed.
+- Extend the existing read-only report with recorded USD payment totals and explicit plan-price revenue estimates.
+- Keep price/fee/margin calculations in the pure estimate package using integer arithmetic.
+- Separate test-provider payments, review cases, missing costs and conservative analysis reservations.
+- Show observed cost per charged credit and scenario margins; never equate those with net profit.
+- Run the administrative report without calling any paid provider or changing balances.
+- Run fake-provider Home/Pro and billing browser journeys and inspect 375px/desktop screenshots.
+- Run a production build after browser tests, keeping Next output generation sequential.
+- Reconcile phase/checklist/runbook documentation with completed mocked work and pending real sandbox evidence.
+- Leave enforcement off and G2/V4 fidelity, G5 measured-margin and Dodo merchant approval open as release checks.
+- Stop for V5 review before any V6 rollout, live checkout or deployment.
+
 ## 2026-11-11 — V5 customer billing task plan
 
 - Start after payment-effects checks and commit; keep live billing disabled.
@@ -15,6 +29,7 @@
 - Preserve full-image comparison proportions; image delivery changes do not crop designs.
 - Verify loading/empty/error states, 375px layout and keyboard/pending return behavior with fake providers.
 - Update reports/checklists, run required checks and commit before V5 release verification.
+- Required checks pass in all 11 packages (97 web tests), including public-share and generated edit-source watermark gates. Full Home browser flow passes and desktop/375px Billing layouts are reviewed. Billing's initial invalid-reference locator matched Next's route announcer as well; corrected selector awaits rerun. Pro browser/cleanup was interrupted by a Neon DNS outage and is not a passing result. Fixed USD base pricing deliberately avoids unverified exchange-rate grants; checkout shows tax. Keep live/enforcement off and finish reporting, browser retries and sandbox evidence before release.
 
 ## 2026-11-11 — V5 checkout and payment effects task
 

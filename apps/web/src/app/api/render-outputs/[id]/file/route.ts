@@ -18,11 +18,19 @@ export async function GET(
     const ctx = await requireApiWorkspace();
     const { id } = await params;
     const url = new URL(request.url);
-    const variant = url.searchParams.get("variant") === "download" ? "download" : "preview";
+    const variant =
+      url.searchParams.get("variant") === "download"
+        ? "download"
+        : url.searchParams.get("variant") === "thumb"
+          ? "thumb"
+          : "preview";
 
     const output = await prisma.renderOutput.findFirst({
       where: { id, job: { workspaceId: ctx.workspace.id } },
-      include: { asset: { select: { storageKey: true } } },
+      include: {
+        asset: { select: { storageKey: true } },
+        thumbAsset: { select: { storageKey: true } },
+      },
     });
     if (output === null) {
       return Response.json(
@@ -32,23 +40,29 @@ export async function GET(
     }
 
     const plan = await getPlanState(prisma, ctx.workspace.id);
+    const storageKey =
+      variant === "thumb"
+        ? (output.thumbAsset?.storageKey ?? output.asset.storageKey)
+        : output.asset.storageKey;
     if (plan.plan !== "FREE") {
       const signed = await presignGet(
-        output.asset.storageKey,
+        storageKey,
         variant === "download" ? 300 : 3600,
         variant === "download"
           ? { downloadName: `concept-${String(output.index + 1)}.jpg` }
           : undefined,
       );
-      return NextResponse.redirect(signed, 302);
+      const response = NextResponse.redirect(signed, 302);
+      response.headers.set("cache-control", "private, no-store");
+      return response;
     }
 
-    const source = await getObject(output.asset.storageKey);
+    const source = await getObject(storageKey);
     const watermarked = await applyWatermark(source);
     return new Response(new Uint8Array(watermarked), {
       headers: {
         "content-type": "image/jpeg",
-        "cache-control": "private, max-age=300",
+        "cache-control": "private, no-store",
         ...(variant === "download"
           ? {
               "content-disposition": `attachment; filename="concept-${String(output.index + 1)}.jpg"`,

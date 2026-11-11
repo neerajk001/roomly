@@ -18,6 +18,7 @@ export default async function SettingsPage() {
       <nav aria-label="Back to workspace" className="flex flex-wrap gap-4 text-sm underline">
         <Link href="/app">Homeowner workspace</Link>
         <Link href="/studio">Interior designer studio</Link>
+        <Link href="/settings/billing">Billing &amp; credits</Link>
       </nav>
       <div>
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">Settings</h1>

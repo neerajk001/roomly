@@ -11,9 +11,9 @@ import {
   savedRoomIncludes,
 } from "@roomdesigner/shared";
 import { prisma } from "@roomdesigner/db";
-import { presignGet } from "@roomdesigner/storage";
 import { requireApiWorkspace } from "@/server/auth/session";
 import { errorResponse } from "@/server/http";
+import { renderDelivery, renderSourceDelivery } from "@/server/services/render-delivery";
 
 export async function GET(
   _request: Request,
@@ -21,6 +21,7 @@ export async function GET(
 ): Promise<Response> {
   try {
     const ctx = await requireApiWorkspace();
+    const outputUrl = await renderDelivery(prisma, ctx.workspace.id);
     const { id } = await params;
     const job = await prisma.renderJob.findFirst({
       where: { id, workspaceId: ctx.workspace.id },
@@ -54,8 +55,12 @@ export async function GET(
           output.index,
         ),
         isFavorite: output.isFavorite,
-        url: await presignGet(output.asset.storageKey),
-        thumbUrl: await presignGet(output.thumbAsset?.storageKey ?? output.asset.storageKey),
+        url: await outputUrl(output.id, output.asset.storageKey),
+        thumbUrl: await outputUrl(
+          output.id,
+          output.thumbAsset?.storageKey ?? output.asset.storageKey,
+          true,
+        ),
       })),
     );
 
@@ -69,7 +74,14 @@ export async function GET(
       notes: savedRoomRequest(job.params),
       sourceUrl:
         job.sourceAsset.workspaceId === ctx.workspace.id
-          ? await presignGet(job.sourceAsset.storageKey)
+          ? await renderSourceDelivery(
+              prisma,
+              ctx.workspace.id,
+              job.kind,
+              job.sourceAssetId,
+              job.sourceAsset.storageKey,
+              outputUrl,
+            )
           : undefined,
       roomAssessment: savedRoomAssessment(job.params),
       renderStage: savedRenderStage(job.params),

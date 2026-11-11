@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { PLANS, SIGNUP_CREDITS } from "@roomdesigner/shared";
 
 interface FAQItem {
   id: string;
@@ -28,7 +29,7 @@ const FAQS_LEFT: FAQItem[] = [
   {
     id: "q4",
     q: "How does the pricing and credits work?",
-    a: "Each image generation costs credits. Free accounts receive 10 initial credits. Paid plans receive generous monthly allowances, and failed renders are refunded automatically.",
+    a: `Free accounts receive ${SIGNUP_CREDITS} credits once after verification. Draft images use 1 credit each; best quality or edits use 3. Home Plus includes ${PLANS.HOME_PLUS.monthlyCredits} credits per paid month and Pro includes ${PLANS.PRO.monthlyCredits}. Credits do not expire; failed-generation credits are returned automatically.`,
   },
 ];
 
@@ -41,7 +42,7 @@ const FAQS_RIGHT: FAQItem[] = [
   {
     id: "q6",
     q: "Can I create client proposals and estimates?",
-    a: "Yes, Pro and Studio tiers offer dedicated client portals, custom rate cards, interactive budget estimates, and downloadable branded PDF proposals.",
+    a: "The Pro plan includes clients, briefs, custom rate cards, editable estimates and branded PDF proposals. Switching to designer mode does not change your plan.",
   },
   {
     id: "q7",
@@ -51,7 +52,7 @@ const FAQS_RIGHT: FAQItem[] = [
   {
     id: "q8",
     q: "Do you offer refunds?",
-    a: "If a render fails or doesn't complete due to provider error, credits are immediately returned to your account balance.",
+    a: "Failed-generation credits are returned automatically. Customer cash-refund requests are reviewed manually, including any credits already used. Canceling stops renewal; paid access continues until the paid period ends, and remaining credits stay available.",
   },
 ];
 

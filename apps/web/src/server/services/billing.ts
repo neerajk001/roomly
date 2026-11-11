@@ -170,7 +170,7 @@ export async function getBillingSummary(db: Prisma, ctx: ServiceContext) {
     }),
     db.subscription.findUnique({
       where: { workspaceId: ctx.workspaceId },
-      select: { status: true, providerCustomerId: true },
+      select: { status: true, providerCustomerId: true, providerSubscriptionId: true },
     }),
   ]);
   return {
@@ -182,6 +182,10 @@ export async function getBillingSummary(db: Prisma, ctx: ServiceContext) {
     reviewRequired: workspace?.billingReviewRequired ?? false,
     paymentFailed: subscription?.status === "PAST_DUE",
     hasBillingAccount: Boolean(subscription?.providerCustomerId),
+    canSubscribe:
+      plan.plan === "FREE" &&
+      (!subscription?.providerSubscriptionId || subscription.status === "CANCELED") &&
+      !workspace?.billingReviewRequired,
     configured: getServerEnv().BILLING_PROVIDER === "dodo",
   };
 }

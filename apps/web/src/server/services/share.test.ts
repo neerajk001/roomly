@@ -1,6 +1,17 @@
 import { prisma } from "@roomdesigner/db";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { castVote, createShareLink, getSharedGallery, revokeShareLink } from "./share";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+const flags = vi.hoisted(() => ({ enforce: false }));
+vi.mock("@roomdesigner/config/env", async (original) => ({
+  ...(await original<typeof import("@roomdesigner/config/env")>()),
+  getServerEnv: () => ({ BILLING_ENFORCEMENT: flags.enforce }),
+}));
+import {
+  castVote,
+  createShareLink,
+  getSharedGallery,
+  getSharedOutput,
+  revokeShareLink,
+} from "./share";
 
 const suffix = crypto.randomUUID();
 let userId = "";
@@ -31,7 +42,14 @@ beforeAll(async () => {
   });
   projectId = project.id;
   const room = await prisma.room.create({
-    data: { projectId: project.id, name: "Share room", type: "LIVING_ROOM", widthMm: 4000, lengthMm: 5000, heightMm: 2700 },
+    data: {
+      projectId: project.id,
+      name: "Share room",
+      type: "LIVING_ROOM",
+      widthMm: 4000,
+      lengthMm: 5000,
+      heightMm: 2700,
+    },
   });
   const sourceAsset = await prisma.asset.create({
     data: {
@@ -122,12 +140,40 @@ describe("share links", () => {
     expect(second?.votes).toBe(2);
 
     expect(await castVote(prisma, "not-a-token", outputId)).toBeNull();
-    await expect(getSharedGallery(prisma, "not-a-token", sign)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(getSharedGallery(prisma, "not-a-token", sign)).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
   });
 
+  it("watermarks free public delivery and rejects unshared, foreign or revoked images", async () => {
+    flags.enforce = true;
+    try {
+      const gallery = await getSharedGallery(prisma, token, sign);
+      expect(gallery.outputs[0]?.url).toBe(`/api/share/${token}/outputs/${outputId}`);
+      expect((await getSharedOutput(prisma, token, outputId)).workspaceId).toBe(workspaceId);
+      await expect(getSharedOutput(prisma, token, "foreign-output")).rejects.toMatchObject({
+        code: "NOT_FOUND",
+      });
+      await createShareLink(prisma, ctx(), projectId, { onlyFavorites: true });
+      await prisma.renderOutput.update({
+        where: { id: outputId, job: { workspaceId } },
+        data: { isFavorite: false },
+      });
+      await expect(getSharedOutput(prisma, token, outputId)).rejects.toMatchObject({
+        code: "NOT_FOUND",
+      });
+    } finally {
+      flags.enforce = false;
+    }
+  });
   it("revoked tokens stop working", async () => {
     await revokeShareLink(prisma, ctx(), projectId);
-    await expect(getSharedGallery(prisma, token, sign)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(getSharedGallery(prisma, token, sign)).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
     expect(await castVote(prisma, token, outputId)).toBeNull();
+    await expect(getSharedOutput(prisma, token, outputId)).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
   });
 });

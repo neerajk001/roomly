@@ -3,6 +3,7 @@ import { AppNav } from "@/components/app/app-nav";
 import { getBalance, prisma } from "@roomdesigner/db";
 import { requireOnboarded, requireWorkspace } from "@/server/auth/session";
 import Link from "next/link";
+import { CreditNotice } from "@/components/billing/CreditNotice";
 
 function HouseIcon({ className = "h-5 w-5" }: { className?: string }) {
   return (
@@ -59,7 +60,10 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
               </Link>
             </div>
             <div className="flex items-center gap-3">
-              <span className="flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-medium">
+              <Link
+                href="/settings/billing"
+                className="flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-medium"
+              >
                 <svg
                   className="h-3.5 w-3.5"
                   viewBox="0 0 24 24"
@@ -73,7 +77,7 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
                   <path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" />
                 </svg>
                 {credits} credits
-              </span>
+              </Link>
               <Link
                 href="/new"
                 className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-foreground hover:text-white"
@@ -99,6 +103,7 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
           </header>
 
           <AppNav variant="mobile" />
+          <CreditNotice balance={credits} />
 
           <main className="mx-auto w-full max-w-6xl px-5 py-8 sm:px-8 sm:py-10">{children}</main>
         </div>

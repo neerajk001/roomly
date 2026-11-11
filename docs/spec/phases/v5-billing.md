@@ -23,7 +23,7 @@ export const PLANS = {
 
 - [x] Top-up packs config (credits and price per pack), also from G5.
 - [x] `getPlanState(ctx)` returns `{ plan, status, periodEnd }` from `Subscription` (FREE if none or canceled past period end).
-- [ ] `requirePlan(ctx, feature)` used on the server for: removing the watermark, Pro tools (clients, rate cards beyond 1, proposals, brief links), higher variation counts, high quality renders. Mode is NOT a gate.
+- [x] `requirePlan(ctx, feature)` used on the server for: removing the watermark, Pro tools (clients, rate cards beyond 1, proposals, brief links), higher variation counts, high quality renders. Mode is NOT a gate.
 
 ## 2. Billing package
 
@@ -42,10 +42,10 @@ interface BillingProvider {
 
 ## 3. Checkout and portal
 
-- [ ] `/pricing` page: plans, what each includes, FAQ (credits, renter mode, refunds). Currency display appropriate to the visitor where the provider supports it.
-- [ ] "Upgrade" actions create a checkout session (server action) with `workspaceId` in provider metadata. Success page polls until the webhook has updated the plan (no trust in the redirect alone).
-- [ ] "Manage billing" opens the provider portal.
-- [ ] Cancel and downgrade: access continues until period end; credits already granted stay until used.
+- [x] `/pricing` page: plans, what each includes, FAQ (credits, renter mode, refunds). Currency display appropriate to the visitor where the provider supports it.
+- [x] "Upgrade" actions create a checkout session (server action) with `workspaceId` in provider metadata. Success page polls until the webhook has updated the plan (no trust in the redirect alone).
+- [x] "Manage billing" opens the provider portal.
+- [x] Cancel and downgrade: access continues until period end; credits already granted stay until used.
 
 ## 4. Webhooks (`POST /api/webhooks/billing`)
 
@@ -54,15 +54,15 @@ interface BillingProvider {
 - [x] `subscription.created|updated`: upsert `Subscription` (plan, status, period end).
 - [x] **Monthly credit grant** on successful payment: ledger row `PLAN_GRANT` with `refId = ${providerSubscriptionId}:${periodStart}` (unique, so it can never double-grant).
 - [x] `topup.paid`: ledger row `PURCHASE` with `refId = provider payment id`.
-- [ ] `payment.failed`: set `PAST_DUE`; show a banner; keep access for a grace period (config, e.g. 5 days), then fall back to FREE.
+- [x] `payment.failed`: set `PAST_DUE`; show a banner; keep access for a grace period (config, e.g. 5 days), then fall back to FREE.
 - [x] Out-of-order and duplicate events are handled (compare event timestamps or fetch the latest subscription state from the provider before writing).
 - [ ] Return 2xx quickly; do heavy work in the transaction only.
 
 ## 5. In-app
 
-- [ ] Billing settings page: current plan, renewal date, credit balance, recent ledger entries (grants, spends, refunds), top-up buttons, manage billing link.
-- [ ] Low-credit banner and an upgrade modal where credits run out (replace V2/V3 stubs).
-- [ ] Remove the watermark and unlock Pro tools only through `getPlanState` and `requirePlan`.
+- [x] Billing settings page: current plan, renewal date, credit balance, recent ledger entries (grants, spends, refunds), top-up buttons, manage billing link.
+- [x] Low-credit banner and an upgrade modal where credits run out (replace V2/V3 stubs).
+- [x] Remove the watermark and unlock Pro tools only through `getPlanState` and `requirePlan`.
 - [x] Emails: receipt is the provider's; send our own "plan activated", "payment failed", "credits low" emails through `EmailSender`.
 
 ## 6. Margin and cost reporting
@@ -73,7 +73,7 @@ interface BillingProvider {
 
 - [x] Webhook: invalid signature rejected; duplicate event no-ops; out-of-order handled.
 - [x] Plan grant idempotency (same period twice → one grant).
-- [ ] `requirePlan` gating for every gated feature (FREE blocked, paid allowed).
+- [x] `requirePlan` gating for every gated feature (FREE blocked, paid allowed).
 - [x] Downgrade/cancel keeps access until period end.
 - [ ] Provider test mode end to end (manual checklist): subscribe, grant, renders spend credits, cancel, portal.
 

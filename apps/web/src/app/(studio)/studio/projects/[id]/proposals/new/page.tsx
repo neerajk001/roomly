@@ -1,7 +1,7 @@
 import { ProposalBuilder } from "@/components/proposals/proposal-builder";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { prisma } from "@roomdesigner/db";
-import { presignGet } from "@roomdesigner/storage";
+import { renderDelivery } from "@/server/services/render-delivery";
 import { requireWorkspace } from "@/server/auth/session";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -19,6 +19,7 @@ export default async function NewProposalPage({
 }) {
   const { id } = await params;
   const { workspace } = await requireWorkspace();
+  const outputUrl = await renderDelivery(prisma, workspace.id);
   const project = await prisma.project.findFirst({
     where: { id, workspaceId: workspace.id, deletedAt: null },
     select: { id: true },
@@ -102,7 +103,10 @@ export default async function NewProposalPage({
                             1,
                             Math.min(
                               365,
-                              Math.ceil((source.expiresAt.getTime() - source.createdAt.getTime()) / 86400000),
+                              Math.ceil(
+                                (source.expiresAt.getTime() - source.createdAt.getTime()) /
+                                  86400000,
+                              ),
                             ),
                           ),
                     supersedePrevious: source.supersedePrevious,
@@ -139,8 +143,10 @@ export default async function NewProposalPage({
                 id: output.id,
                 index: output.index,
                 roomName: output.job.room.name,
-                thumbUrl: await presignGet(
+                thumbUrl: await outputUrl(
+                  output.id,
                   output.thumbAsset?.storageKey ?? output.asset.storageKey,
+                  true,
                 ),
               })),
             )}

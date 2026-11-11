@@ -18,6 +18,12 @@ export function AccountMenu({ name, studio = false }: { name: string; studio?: b
         <Link className="block rounded-lg px-3 py-2 text-sm hover:bg-muted" href="/settings">
           Account settings
         </Link>
+        <Link
+          className="block rounded-lg px-3 py-2 text-sm hover:bg-muted"
+          href="/settings/billing"
+        >
+          Billing &amp; credits
+        </Link>
         <Link className="block rounded-lg px-3 py-2 text-sm hover:bg-muted" href="/studio/settings">
           Studio setup
         </Link>

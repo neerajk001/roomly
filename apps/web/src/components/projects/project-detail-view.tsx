@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { prisma } from "@roomdesigner/db";
 import { presignGet } from "@roomdesigner/storage";
+import { renderDelivery } from "@/server/services/render-delivery";
 import { requireWorkspace } from "@/server/auth/session";
 import { getProject } from "@/server/services/projects";
 import Link from "next/link";
@@ -94,10 +95,11 @@ export async function ProjectDetailView({
           orderBy: { createdAt: "desc" },
         })
       : [];
+  const outputUrl = await renderDelivery(prisma, workspace.id);
   const conceptImages = await Promise.all(
     concepts.map(async (concept) => ({
       ...concept,
-      url: await presignGet(concept.asset.storageKey),
+      url: await outputUrl(concept.id, concept.asset.storageKey),
     })),
   );
   return (

@@ -3,6 +3,7 @@ import { getBalance, prisma } from "@roomdesigner/db";
 import { requireOnboarded, requireWorkspace } from "@/server/auth/session";
 import Link from "next/link";
 import { StudioNav } from "@/components/app/studio-nav";
+import { CreditNotice } from "@/components/billing/CreditNotice";
 
 export default async function StudioLayout({ children }: { children: React.ReactNode }) {
   await requireOnboarded();
@@ -35,14 +36,18 @@ export default async function StudioLayout({ children }: { children: React.React
               >
                 New project
               </Link>
-              <span className="rounded-full border border-border bg-card px-3 py-1 text-xs">
+              <Link
+                href="/settings/billing"
+                className="rounded-full border border-border bg-card px-3 py-1 text-xs"
+              >
                 ◉ {credits} credits
-              </span>
+              </Link>
               <AccountMenu name={user.name} studio />
             </div>
           </header>
 
           <StudioNav mobile />
+          <CreditNotice balance={credits} />
 
           <main className="mx-auto w-full max-w-5xl px-5 py-8 sm:px-8 sm:py-10">{children}</main>
         </div>

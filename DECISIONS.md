@@ -1,5 +1,37 @@
 # DECISIONS.md
 
+## 2026-11-11 — V5 customer billing task plan
+
+- Start after payment-effects checks and commit; keep live billing disabled.
+- Add one Billing page with plan, paid-through/grace dates, balance and recent history.
+- Expose checkout/portal only to verified owners/admins; other members can read status.
+- Poll only the authorized saved checkout after redirects; never grant from query parameters.
+- Keep unconfigured checkout visibly unavailable; fake payments remain test injections only.
+- Drive marketing prices and allowances from shared config and remove the unsupported Studio offer.
+- Show draft/high-quality costs, one-time free allowance and manual cash-refund policy clearly.
+- Link both workspace credit badges and profile settings to Billing.
+- Add a small upgrade dialog without discarding room/design state.
+- Close raw image-download/status/history/share delivery bypasses when enforcing Free watermarks.
+- Preserve full-image comparison proportions; image delivery changes do not crop designs.
+- Verify loading/empty/error states, 375px layout and keyboard/pending return behavior with fake providers.
+- Update reports/checklists, run required checks and commit before V5 release verification.
+
+## 2026-11-11 — V5 checkout and payment effects task
+
+- Wire authorized checkout/portal services and webhook effects after the committed adapter.
+- Create server UUID checkout records before provider I/O; bind canonical payments to tenant-scoped nonce/session/product/customer records.
+- Retrieve canonical payment/subscription snapshots outside transactions, including payment service periods for historical monthly grants.
+- Use append-only ledger grants with unique payment/period references; commit event receipt, payment record, subscription and outbox together.
+- Serialize per workspace and ignore duplicate/out-of-order status effects without losing valid historical paid credits.
+- Never grant from a redirect or subscription-active notification alone; initial entitlement waits for confirmed payment.
+- Preserve paid-through cancellation, fixed first-failure grace and existing credits on downgrade; block overlapping paid subscriptions.
+- Handle refunds/disputes as manual review with no automatic cash refund or unrelated credit deletion; prevent additional paid usage during unresolved review.
+- Add minimal durable billing mail outbox and scoped summary/history reads for the subsequent UI.
+- Keep provider/account setup mocked; no Dodo account, actual payment or deployment is authorized by this task.
+- Add additive migration, meaningful authorization/concurrency/replay/period/refund tests, run required checks and commit before UI integration.
+- Migration sequencing correction: the checkout-link column was appended while the initial deploy process was already running. Checksum/column verification caught that the original SQL had applied first. Restore that file to its applied contents and add checkoutUrl in a separate additive migration; never reset the database or alter existing ledger rows. Verify the checksum and column after deployment.
+
+
 ## 2026-11-11 — V5 provider adapter task
 
 - Implement the provider interface, Dodo REST adapter and explicit fake adapter before wiring UI or credit grants.

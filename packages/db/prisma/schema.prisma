@@ -199,6 +199,8 @@ model Workspace {
   contactEmail   String?
   contactPhone   String?
   defaultTerms   String?
+  billingReviewRequired Boolean @default(false)
+  billingLowCreditNotifiedAt DateTime?
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
 
@@ -211,6 +213,9 @@ model Workspace {
   briefLinks   BriefLink[]
   subscription Subscription?
   proposalEmails ProposalEmail[]
+  billingCheckouts BillingCheckout[]
+  billingPayments BillingPayment[]
+  billingEmails BillingEmail[]
 
   @@index([ownerId])
 }
@@ -553,6 +558,8 @@ model Subscription {
   status                 SubscriptionStatus
   currentPeriodEnd       DateTime?
   pastDueSince           DateTime?
+  currentPeriodStart     DateTime?
+  providerLastEventAt    DateTime?
   createdAt              DateTime           @default(now())
   updatedAt              DateTime           @updatedAt
 }
@@ -569,6 +576,54 @@ model SignupCreditClaim {
   userId    String @id
   user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
+}
+
+model BillingCheckout {
+  id String @id
+  workspaceId String
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  provider String
+  offer String
+  status String @default("CREATING")
+  providerSessionId String? @unique
+  checkoutUrl String?
+  providerCustomerId String?
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([workspaceId, createdAt])
+}
+
+model BillingPayment {
+  id String @id @default(cuid())
+  workspaceId String
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  provider String
+  providerPaymentId String @unique
+  providerSubscriptionId String?
+  offer String
+  status String
+  amountMinor Int
+  currency String
+  creditsGranted Int @default(0)
+  periodStart DateTime?
+  periodEnd DateTime?
+  reviewReason String?
+  createdAt DateTime @default(now())
+  @@index([workspaceId, createdAt])
+}
+
+model BillingEmail {
+  id String @id @default(cuid())
+  workspaceId String
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  kind String
+  refId String @unique
+  createdAt DateTime @default(now())
+  sentAt DateTime?
+  lastAttemptAt DateTime?
+  attempts Int @default(0)
+  @@index([sentAt, createdAt])
 }
 model RateLimit {
   key     String   @id

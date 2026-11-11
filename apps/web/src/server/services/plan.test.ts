@@ -12,10 +12,15 @@ import { createClient } from "./clients";
 import { createRender } from "./renders";
 import type { Prisma } from "@roomdesigner/db";
 const findUnique = vi.fn();
-const db = { subscription: { findUnique } } as unknown as Prisma;
+const findWorkspace = vi.fn(async () => ({ billingReviewRequired: false }));
+const db = {
+  subscription: { findUnique },
+  workspace: { findFirst: findWorkspace },
+} as unknown as Prisma;
 const ctx = { userId: "caller", workspaceId: "authorized-workspace" };
 afterEach(() => {
-  vi.resetAllMocks();
+  vi.clearAllMocks();
+  findWorkspace.mockResolvedValue({ billingReviewRequired: false });
   flags.enabled = true;
 });
 it("looks up only the authorized workspace subscription, never mode", async () => {

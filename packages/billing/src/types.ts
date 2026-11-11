@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { PaymentSnapshot, SubscriptionSnapshot } from "./resources";
 export const billingOfferSchema = z.enum(["HOME_PLUS", "PRO", "CREDIT_24"]);
 export type BillingOffer = z.infer<typeof billingOfferSchema>;
 export const checkoutInputSchema = z.object({
@@ -36,6 +37,8 @@ export interface BillingProvider {
   createCheckout(input: CheckoutInput): Promise<{ url: string; sessionId: string }>;
   createPortalSession(input: { customerId: string; returnUrl: string }): Promise<{ url: string }>;
   verifyWebhook(rawBody: string, headers: Headers): Promise<BillingEvent>;
+  getPayment(id: string): Promise<PaymentSnapshot>;
+  getSubscription(id: string): Promise<SubscriptionSnapshot>;
 }
 export class BillingProviderError extends Error {
   constructor(

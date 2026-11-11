@@ -15,6 +15,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@roomdesigner/billing": "workspace:*",
     "@roomdesigner/auth": "workspace:*",
     "@roomdesigner/config": "workspace:*",
     "@roomdesigner/db": "workspace:*",

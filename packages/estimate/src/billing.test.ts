@@ -4,6 +4,7 @@ import {
   averageCostMicros,
   usdMicrosToMinor,
   miniAnalysisCostMicros,
+  paymentMatchesPrice,
 } from "./billing";
 const base = {
   priceMinor: 1200,
@@ -13,6 +14,13 @@ const base = {
   feeFixedMinor: 50,
   taxBps: 2000,
 };
+it("matches tax-exclusive product prices in integer minor units", () => {
+  expect(paymentMatchesPrice(1440, 240, 1200)).toBe(true);
+  expect(paymentMatchesPrice(1200, null, 1200)).toBe(true);
+  expect(paymentMatchesPrice(1200, 200, 1200)).toBe(false);
+  expect(paymentMatchesPrice(100, 200, 1200)).toBe(false);
+  expect(() => paymentMatchesPrice(1200.5, null, 1200)).toThrow();
+});
 it("accounts for mini input, cached input and output tokens without losing fractional micros", () => {
   expect(miniAnalysisCostMicros(1000, 100, 200)).toBe(1065);
   expect(miniAnalysisCostMicros(1, 0)).toBe(1);

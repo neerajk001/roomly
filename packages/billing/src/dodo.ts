@@ -6,6 +6,7 @@ import {
   type BillingProvider,
 } from "./types";
 import { verifyDodoWebhook } from "./webhook";
+import { paymentSnapshotSchema, subscriptionSnapshotSchema } from "./resources";
 
 const providerUrl = z.url().refine((value) => {
   const url = new URL(value);
@@ -51,10 +52,10 @@ export function createDodoProvider(
       throw new BillingProviderError("INVALID_RETURN_URL", "Invalid billing return address.");
     return url.toString();
   }
-  async function post(path: string, body?: unknown): Promise<unknown> {
+  async function post(path: string, body?: unknown, method = "POST"): Promise<unknown> {
     try {
       const response = await fetcher(base + path, {
-        method: "POST",
+        method,
         redirect: "error",
         signal: AbortSignal.timeout(20000),
         headers: { authorization: `Bearer ${options.apiKey}`, "content-type": "application/json" },
@@ -70,6 +71,26 @@ export function createDodoProvider(
   }
   return {
     name: "dodo",
+    async getPayment(id) {
+      const result = paymentSnapshotSchema.safeParse(
+        await post(`/payments/${identifier.parse(id)}`, undefined, "GET"),
+      );
+      if (
+        !result.success ||
+        result.data.business_id !== options.businessId ||
+        result.data.payment_id !== id
+      )
+        throw new BillingProviderError("BILLING_UNAVAILABLE");
+      return result.data;
+    },
+    async getSubscription(id) {
+      const result = subscriptionSnapshotSchema.safeParse(
+        await post(`/subscriptions/${identifier.parse(id)}`, undefined, "GET"),
+      );
+      if (!result.success || result.data.subscription_id !== id)
+        throw new BillingProviderError("BILLING_UNAVAILABLE");
+      return result.data;
+    },
     async createCheckout(raw) {
       const input = checkoutInputSchema.parse(raw);
       const successUrl = returnUrl(input.successUrl),

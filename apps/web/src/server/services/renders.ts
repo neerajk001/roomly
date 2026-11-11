@@ -21,7 +21,8 @@ import {
 } from "@roomdesigner/shared";
 import { z } from "zod";
 import { AppError } from "../app-error";
-import { requirePlan } from "./plan";
+import { requirePlan, requireBillingClear } from "./plan";
+import { queueLowCreditEmail } from "./billing-notifications";
 import { enqueueRender } from "../queue";
 import type { ServiceContext } from "./context";
 
@@ -152,6 +153,7 @@ export async function createRender(
     throw new AppError("EMAIL_NOT_VERIFIED", "Verify your email address first.", 403);
   }
   const configuration = getServerEnv();
+  await requireBillingClear(db, ctx);
   if (input.quality === "final") await requirePlan(db, ctx, "high-quality");
   if (input.variations > 3) await requirePlan(db, ctx, "four-variations");
   if (
@@ -319,6 +321,7 @@ export async function createRender(
         },
       });
       await reserveCredits(tx, { workspaceId: ctx.workspaceId, jobId: job.id, cost });
+      if (configuration.BILLING_ENFORCEMENT) await queueLowCreditEmail(tx, ctx.workspaceId, job.id);
       return job;
     });
   } catch (error) {

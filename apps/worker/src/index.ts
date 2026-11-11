@@ -14,6 +14,7 @@ import { recoverStuckJobs } from "./jobs/recover-stuck";
 import { processRenderJob } from "./jobs/render-generate";
 import { createBoss } from "./queue";
 import { processProposalEmails } from "./jobs/proposal-emails";
+import { processBillingEmails } from "./jobs/billing-emails";
 import { getEmailSender } from "@roomdesigner/shared/email";
 
 const RETRY_LIMIT = 2;
@@ -38,6 +39,16 @@ async function main(): Promise<void> {
   });
   await boss.createQueue(QUEUE_CLEANUP_UNCONFIRMED);
   await boss.createQueue("proposal.emails");
+  await boss.createQueue("billing.emails");
+  await boss.schedule("billing.emails", "* * * * *");
+  await boss.work("billing.emails", async () => {
+    const result = await processBillingEmails({
+      db: prisma,
+      sender: getEmailSender(),
+      appUrl: env.APP_URL,
+    });
+    if (result.sent > 0 || result.failed > 0) log("billing_emails", result);
+  });
   await boss.schedule("proposal.emails", "* * * * *");
   await boss.work("proposal.emails", async () => {
     const result = await processProposalEmails({

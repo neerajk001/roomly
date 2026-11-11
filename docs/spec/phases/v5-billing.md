@@ -49,13 +49,13 @@ interface BillingProvider {
 
 ## 4. Webhooks (`POST /api/webhooks/billing`)
 
-- [ ] Read the **raw body**; verify the signature; reject invalid with 400.
-- [ ] Idempotency: insert into `WebhookEvent` (id = provider event id) inside the same transaction as the effects; if it already exists, return 200 and do nothing.
-- [ ] `subscription.created|updated`: upsert `Subscription` (plan, status, period end).
-- [ ] **Monthly credit grant** on successful payment: ledger row `PLAN_GRANT` with `refId = ${providerSubscriptionId}:${periodStart}` (unique, so it can never double-grant).
-- [ ] `topup.paid`: ledger row `PURCHASE` with `refId = provider payment id`.
+- [x] Read the **raw body**; verify the signature; reject invalid with 400.
+- [x] Idempotency: insert into `WebhookEvent` (id = provider event id) inside the same transaction as the effects; if it already exists, return 200 and do nothing.
+- [x] `subscription.created|updated`: upsert `Subscription` (plan, status, period end).
+- [x] **Monthly credit grant** on successful payment: ledger row `PLAN_GRANT` with `refId = ${providerSubscriptionId}:${periodStart}` (unique, so it can never double-grant).
+- [x] `topup.paid`: ledger row `PURCHASE` with `refId = provider payment id`.
 - [ ] `payment.failed`: set `PAST_DUE`; show a banner; keep access for a grace period (config, e.g. 5 days), then fall back to FREE.
-- [ ] Out-of-order and duplicate events are handled (compare event timestamps or fetch the latest subscription state from the provider before writing).
+- [x] Out-of-order and duplicate events are handled (compare event timestamps or fetch the latest subscription state from the provider before writing).
 - [ ] Return 2xx quickly; do heavy work in the transaction only.
 
 ## 5. In-app
@@ -63,7 +63,7 @@ interface BillingProvider {
 - [ ] Billing settings page: current plan, renewal date, credit balance, recent ledger entries (grants, spends, refunds), top-up buttons, manage billing link.
 - [ ] Low-credit banner and an upgrade modal where credits run out (replace V2/V3 stubs).
 - [ ] Remove the watermark and unlock Pro tools only through `getPlanState` and `requirePlan`.
-- [ ] Emails: receipt is the provider's; send our own "plan activated", "payment failed", "credits low" emails through `EmailSender`.
+- [x] Emails: receipt is the provider's; send our own "plan activated", "payment failed", "credits low" emails through `EmailSender`.
 
 ## 6. Margin and cost reporting
 
@@ -71,10 +71,10 @@ interface BillingProvider {
 
 ## 7. Tests
 
-- [ ] Webhook: invalid signature rejected; duplicate event no-ops; out-of-order handled.
-- [ ] Plan grant idempotency (same period twice → one grant).
+- [x] Webhook: invalid signature rejected; duplicate event no-ops; out-of-order handled.
+- [x] Plan grant idempotency (same period twice → one grant).
 - [ ] `requirePlan` gating for every gated feature (FREE blocked, paid allowed).
-- [ ] Downgrade/cancel keeps access until period end.
+- [x] Downgrade/cancel keeps access until period end.
 - [ ] Provider test mode end to end (manual checklist): subscribe, grant, renders spend credits, cancel, portal.
 
 ## Definition of Done for V5

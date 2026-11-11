@@ -74,3 +74,15 @@ export function miniAnalysisCostMicros(
     ),
   );
 }
+
+/** Verify a fixed USD product's pre-tax amount using integer minor units. */
+export function paymentMatchesPrice(
+  totalMinor: number,
+  taxMinor: number | null,
+  expectedMinor: number,
+): boolean {
+  const total = integer(totalMinor),
+    tax = integer(taxMinor ?? 0),
+    expected = integer(expectedMinor);
+  return total >= tax && total - tax === expected;
+}

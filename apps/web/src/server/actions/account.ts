@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireWorkspace } from "@/server/auth/session";
 import { AppError } from "../app-error";
+import { requireCanceledBillingBeforeDeletion } from "../services/billing-account";
 
 export interface AccountState {
   error?: string;
@@ -18,10 +19,19 @@ export async function deleteAccountAction(
 ): Promise<AccountState> {
   const confirmation = String(formData.get("confirm") ?? "").trim();
   if (confirmation !== "DELETE") {
-    return { error: 'Type DELETE exactly to confirm.' };
+    return { error: "Type DELETE exactly to confirm." };
   }
 
   const { user, workspace } = await requireWorkspace();
+  try {
+    await requireCanceledBillingBeforeDeletion(prisma, {
+      userId: user.id,
+      workspaceId: workspace.id,
+    });
+  } catch (error) {
+    if (error instanceof AppError) return { error: error.message };
+    throw error;
+  }
   const membershipCount = await prisma.workspaceMember.count({ where: { userId: user.id } });
   if (membershipCount > 1) {
     throw new AppError(

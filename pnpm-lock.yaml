@@ -53,6 +53,9 @@ importers:
       '@roomdesigner/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@roomdesigner/billing':
+        specifier: workspace:*
+        version: link:../../packages/billing
       '@roomdesigner/config':
         specifier: workspace:*
         version: link:../../packages/config

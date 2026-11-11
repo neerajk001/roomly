@@ -10,6 +10,37 @@ const validEnv = {
 };
 
 describe("serverEnvSchema", () => {
+  it("requires a complete distinct Dodo catalog and explicit safe live rollout", () => {
+    expect(serverEnvSchema.safeParse({ ...validEnv, BILLING_PROVIDER: "dodo" }).success).toBe(
+      false,
+    );
+    const billing = {
+      ...validEnv,
+      BILLING_PROVIDER: "dodo",
+      BILLING_API_KEY: "fixture",
+      BILLING_WEBHOOK_SECRET: "fixture",
+      DODO_BUSINESS_ID: "bus_fixture",
+      DODO_HOME_PRODUCT_ID: "pdt_home",
+      DODO_PRO_PRODUCT_ID: "pdt_pro",
+      DODO_TOPUP_PRODUCT_ID: "pdt_topup",
+    };
+    expect(serverEnvSchema.safeParse(billing).success).toBe(true);
+    expect(serverEnvSchema.safeParse({ ...billing, DODO_PRO_PRODUCT_ID: "pdt_home" }).success).toBe(
+      false,
+    );
+    expect(serverEnvSchema.safeParse({ ...billing, DODO_PRO_PRODUCT_ID: "bad/id" }).success).toBe(
+      false,
+    );
+    expect(serverEnvSchema.safeParse({ ...billing, BILLING_MODE: "live" }).success).toBe(false);
+    expect(
+      serverEnvSchema.safeParse({
+        ...billing,
+        BILLING_MODE: "live",
+        BILLING_ENFORCEMENT: "true",
+        APP_URL: "https://room.example",
+      }).success,
+    ).toBe(true);
+  });
   it("requires the approved production trial allowance and validates the rollout switch", () => {
     expect(serverEnvSchema.parse(validEnv).BILLING_ENFORCEMENT).toBe(false);
     expect(

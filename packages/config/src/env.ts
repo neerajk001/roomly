@@ -119,9 +119,17 @@ export const serverEnvSchema = z
       .enum(["true", "false"])
       .default("false")
       .transform((v) => v === "true"),
-    BILLING_PROVIDER: optionalString,
+    BILLING_PROVIDER: optionalString.refine(
+      (v) => v === undefined || v === "dodo",
+      "Choose dodo or leave billing disabled.",
+    ),
     BILLING_API_KEY: optionalString,
     BILLING_WEBHOOK_SECRET: optionalString,
+    BILLING_MODE: z.enum(["test", "live"]).default("test"),
+    DODO_BUSINESS_ID: optionalString,
+    DODO_HOME_PRODUCT_ID: optionalString,
+    DODO_PRO_PRODUCT_ID: optionalString,
+    DODO_TOPUP_PRODUCT_ID: optionalString,
 
     // worker health probe (0 disables the listener)
     WORKER_HEALTH_PORT: z.coerce.number().int().min(0).max(65535).default(3002),
@@ -130,6 +138,53 @@ export const serverEnvSchema = z
     SENTRY_DSN: optionalString,
   })
   .superRefine((env, ctx) => {
+    if (env.BILLING_PROVIDER === "dodo") {
+      if (env.BILLING_MODE === "live" && !env.BILLING_ENFORCEMENT)
+        ctx.addIssue({
+          code: "custom",
+          path: ["BILLING_ENFORCEMENT"],
+          message: "Live billing requires enabled subscription enforcement.",
+        });
+      for (const key of [
+        "BILLING_API_KEY",
+        "BILLING_WEBHOOK_SECRET",
+        "DODO_BUSINESS_ID",
+        "DODO_HOME_PRODUCT_ID",
+        "DODO_PRO_PRODUCT_ID",
+        "DODO_TOPUP_PRODUCT_ID",
+      ] as const)
+        if (!env[key])
+          ctx.addIssue({
+            code: "custom",
+            path: [key],
+            message: "Required when Dodo billing is enabled.",
+          });
+      const ids = [
+        env.DODO_HOME_PRODUCT_ID,
+        env.DODO_PRO_PRODUCT_ID,
+        env.DODO_TOPUP_PRODUCT_ID,
+      ].filter(Boolean);
+      for (const key of [
+        "DODO_BUSINESS_ID",
+        "DODO_HOME_PRODUCT_ID",
+        "DODO_PRO_PRODUCT_ID",
+        "DODO_TOPUP_PRODUCT_ID",
+      ] as const)
+        if (env[key] && !/^[a-zA-Z0-9_-]{1,160}$/.test(env[key]))
+          ctx.addIssue({ code: "custom", path: [key], message: "Invalid Dodo identifier." });
+      if (new Set(ids).size !== ids.length)
+        ctx.addIssue({
+          code: "custom",
+          path: ["DODO_HOME_PRODUCT_ID"],
+          message: "Each billing offer needs a distinct product ID.",
+        });
+      if (env.BILLING_MODE === "live" && !env.APP_URL.startsWith("https://"))
+        ctx.addIssue({
+          code: "custom",
+          path: ["APP_URL"],
+          message: "Live billing requires HTTPS.",
+        });
+    }
     if (env.NODE_ENV === "production" && env.SIGNUP_FREE_CREDITS !== 3)
       ctx.addIssue({
         code: "custom",

@@ -1,5 +1,20 @@
 # DECISIONS.md
 
+## 2026-11-11 — V5 provider adapter task
+
+- Implement the provider interface, Dodo REST adapter and explicit fake adapter before wiring UI or credit grants.
+- Use native fetch/crypto and existing zod/shared dependencies; no additional vendor SDK is needed for the documented REST surface.
+- Verify current official checkout session, portal and Standard Webhooks documentation before coding.
+- Default to test mode; require explicit environment, business ID, product mapping and server-only credentials for Dodo.
+- Validate external requests/responses and keep provider errors/secrets out of customer-facing messages.
+- Generate new sessions from server-owned product keys; never accept client prices or arbitrary redirect origins.
+- Verify raw webhook bytes, signature, timestamp and business ID before parsing normalized notifications.
+- Leave payment/subscription authorization and credit grants to the subsequent service task; a signature alone never grants credits.
+- Test test/live host selection, invalid inputs, provider failures, redirect validation and signature/replay rejection using mocks only.
+- Document configuration and dependency wiring, run required checks and commit before service integration.
+- The user confirmed no sandbox account/products yet and explicitly requested mocked integration. The adapter remains unconfigured. Native REST follows documented checkout/portal endpoints; the interface adds server request IDs and offer keys for subsequent nonce-based payment binding instead of trusting arbitrary client prices. Standard Webhooks verification uses raw bytes, HMAC timing-safe comparison, a five-minute attempt window and configured business identity. Dependency changes only link existing shared/Zod packages using offline install; no vendor SDK or paid call. Final required checks pass in all 11 packages (7 adapter tests, 11 config tests); source/docs/env/whitespace checks pass. Commit this provider task; real sandbox delivery remains unverified.
+
+
 ## 2026-11-11 — V5 foundation implementation
 
 - User authorized implementation of accepted Dodo plans; retain G2/V4 fidelity as open live-release checks.

@@ -27,7 +27,7 @@ export const PLANS = {
 
 ## 2. Billing package
 
-- [ ] `packages/billing`: `BillingProvider` interface:
+- [x] `packages/billing`: `BillingProvider` interface:
 
 ```ts
 interface BillingProvider {
@@ -37,8 +37,8 @@ interface BillingProvider {
 }
 ```
 
-- [ ] Implement the chosen provider. Read its current docs first (checkout, subscriptions, webhooks, signature verification, customer portal, test mode).
-- [ ] Normalize provider events into `BillingEvent` (`subscription.created|updated|canceled`, `payment.succeeded`, `payment.failed`, `topup.paid`).
+- [x] Implement the chosen provider. Read its current docs first (checkout, subscriptions, webhooks, signature verification, customer portal, test mode).
+- [x] Normalize provider events into `BillingEvent` (`subscription.created|updated|canceled`, `payment.succeeded`, `payment.failed`, `topup.paid`).
 
 ## 3. Checkout and portal
 

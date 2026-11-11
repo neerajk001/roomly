@@ -11,6 +11,10 @@
   },
   "type": "module",
   "private": true,
+  "dependencies": {
+    "@roomdesigner/shared": "workspace:*",
+    "zod": "catalog:"
+  },
   "devDependencies": {
     "@roomdesigner/config": "workspace:*",
     "@types/node": "catalog:",

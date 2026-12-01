@@ -16,6 +16,7 @@ export interface RenderFormState {
 
 const formSchema = z.object({
   roomId: z.string().min(1),
+  requestId: z.uuid(),
   kind: z.enum(["RESTYLE", "EDIT"]),
   styleKey: z.string().optional(),
   instruction: z.string().optional(),
@@ -37,6 +38,7 @@ export async function createRenderAction(
 ): Promise<RenderFormState> {
   const parsed = formSchema.safeParse({
     roomId: formData.get("roomId"),
+    requestId: formData.get("requestId"),
     kind: formData.get("kind"),
     styleKey: formData.get("styleKey") ?? undefined,
     styleKeys: formData.get("styleKeys") ?? undefined,
@@ -84,8 +86,6 @@ export async function createRenderAction(
   }
 
   const { user, workspace } = await requireWorkspace();
-  if (!(await checkRateLimit(`render-create:${workspace.id}`, 30, 10 * 60_000)))
-    return { error: "Too many generation requests. Please try again later." };
   try {
     const result = await createRender(
       prisma,
@@ -95,6 +95,7 @@ export async function createRenderAction(
         emailVerified: user.emailVerified,
       },
       input.data,
+      () => checkRateLimit(`render-create:${workspace.id}`, 30, 10 * 60_000),
     );
     revalidatePath(`/app/projects/${String(formData.get("projectId") ?? "")}`);
     return { jobId: result.jobId, creditsCharged: result.creditsCharged };

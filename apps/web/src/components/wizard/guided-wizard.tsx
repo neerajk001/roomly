@@ -2,7 +2,8 @@
 
 import { uploadToStorage } from "@/lib/upload-storage";
 import { createGuidedProjectAction } from "@/server/actions/wizard";
-import { createRenderAction } from "@/server/actions/renders";
+import { requestRender } from "@/lib/request-render";
+import Link from "next/link";
 import {
   BUDGET_TIERS,
   getStyle,
@@ -154,6 +155,7 @@ export function GuidedWizard({
   const [files, setFiles] = useState<File[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [roomToResume, setRoomToResume] = useState<string | null>(null);
   const [progress, setProgress] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
 
@@ -272,6 +274,7 @@ export function GuidedWizard({
   const roomLabel = ROOM_TYPES.find(([value]) => value === draft.roomType)?.[1] ?? "Room";
 
   const submit = async () => {
+    if (busy || roomToResume) return;
     setError(null);
     if (!hasEnoughConcepts || chosenStyles.length === 0) {
       setError("Choose at least one concept per selected look.");
@@ -309,6 +312,8 @@ export function GuidedWizard({
         setError(created.error ?? "Could not create the project.");
         return;
       }
+      const roomUrl = `${basePath}/projects/${created.projectId}/rooms/${created.roomId}`;
+      setRoomToResume(roomUrl);
 
       setProgress("Uploading photos...");
       for (const [index, file] of files.entries()) {
@@ -343,13 +348,13 @@ export function GuidedWizard({
       if (draft.stagingItems.length > 0) {
         renderForm.set("stagingItems", JSON.stringify(draft.stagingItems));
       }
-      const render = await createRenderAction({}, renderForm);
+      const render = await requestRender(renderForm);
       if (render.error !== undefined) {
         setError(render.error);
         return;
       }
       window.localStorage.removeItem(STORAGE_KEY);
-      router.push(`${basePath}/projects/${created.projectId}/rooms/${created.roomId}`);
+      router.push(roomUrl);
       router.refresh();
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Something went wrong.");
@@ -417,6 +422,11 @@ export function GuidedWizard({
               className="mb-3 border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700"
             >
               {error}
+              {roomToResume && (
+                <Link href={roomToResume} className="ml-2 underline">
+                  Open the saved room
+                </Link>
+              )}
             </p>
           )}
 
@@ -1024,7 +1034,12 @@ export function GuidedWizard({
                   <button
                     type="button"
                     onClick={() => void submit()}
-                    disabled={busy || !hasEnoughConcepts || chosenStyles.length === 0}
+                    disabled={
+                      busy ||
+                      roomToResume !== null ||
+                      !hasEnoughConcepts ||
+                      chosenStyles.length === 0
+                    }
                     aria-busy={busy}
                     className="inline-flex items-center gap-2 rounded-xl border border-border bg-primary px-5 py-3 text-sm font-semibold text-white shadow-sm transition-all   hover:shadow-sm disabled:opacity-60"
                   >
@@ -1224,7 +1239,12 @@ export function GuidedWizard({
                   <button
                     type="button"
                     onClick={() => void submit()}
-                    disabled={busy || !hasEnoughConcepts || chosenStyles.length === 0}
+                    disabled={
+                      busy ||
+                      roomToResume !== null ||
+                      !hasEnoughConcepts ||
+                      chosenStyles.length === 0
+                    }
                     aria-busy={busy}
                     className="inline-flex items-center gap-2 rounded-xl border border-border bg-primary px-5 py-3 text-sm font-semibold text-white shadow-sm transition-all   hover:shadow-sm disabled:opacity-60"
                   >

@@ -349,11 +349,18 @@ model RenderJob {
   startedAt      DateTime?
   finishedAt     DateTime?
   createdAt      DateTime     @default(now())
+  submissionKey  String?
+  submissionHash String?
+  queueSchema    String?
+  queueMessageId String?      @db.Uuid
+  dispatchedAt   DateTime?
 
   outputs RenderOutput[]
 
+  @@unique([workspaceId, submissionKey])
   @@index([workspaceId, createdAt])
   @@index([status])
+  @@index([queueSchema, status, dispatchedAt, createdAt], map: "RenderJob_dispatch_idx")
 }
 
 model RenderOutput {

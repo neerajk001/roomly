@@ -11,7 +11,7 @@ import {
   type RoomAssessmentProvider,
   sanitizeInstruction,
 } from "@roomdesigner/ai";
-import { refundCredits, type Prisma } from "@roomdesigner/db";
+import { failRender, type Prisma } from "@roomdesigner/db";
 import {
   makeThumbnail,
   makeWebVersion,
@@ -65,6 +65,8 @@ export type ProcessOutcome = "ok" | "retry";
 
 interface ProcessJobInput {
   jobId: string;
+  workspaceId?: string;
+  queueSchema?: string;
   /** pg-boss retryCount: 0 on the first delivery. */
   retryCount: number;
   retryLimit: number;
@@ -97,35 +99,60 @@ export async function processRenderJob(
 ): Promise<ProcessOutcome> {
   const { db } = deps;
 
-  const job = await db.renderJob.findUnique({
-    where: { id: input.jobId },
+  const job = await db.renderJob.findFirst({
+    where: {
+      id: input.jobId,
+      workspaceId: input.workspaceId,
+      ...(input.queueSchema
+        ? { OR: [{ queueSchema: input.queueSchema }, { queueSchema: null }] }
+        : {}),
+    },
     include: {
       room: { include: { project: true } },
       sourceAsset: { select: { id: true, workspaceId: true, storageKey: true, mime: true } },
     },
   });
-  if (job === null) {
-    return "ok";
-  }
-  if (job.status === "SUCCEEDED" || job.status === "FAILED" || job.status === "CANCELED") {
-    return "ok";
-  }
+  if (job?.status !== "QUEUED") return "ok";
   if (job.room.project.deletedAt !== null) {
-    await finalizeFailure(deps, job, "PROJECT_DELETED", "This project was deleted.");
+    await failRender(
+      db,
+      { ...job, status: "QUEUED" },
+      {
+        code: "PROJECT_DELETED",
+        message: "This project was deleted.",
+        finishedAt: deps.now(),
+      },
+    );
     return "ok";
   }
 
-  const isFinalAttempt = input.retryCount >= input.retryLimit;
+  const isFinalAttempt = Math.max(input.retryCount, job.attempts) >= input.retryLimit;
 
   const claim = await db.renderJob.updateMany({
-    where: { id: job.id, workspaceId: job.workspaceId, status: "QUEUED" },
+    where: { id: job.id, workspaceId: job.workspaceId, status: "QUEUED", attempts: job.attempts },
     data: {
       status: "RUNNING",
       attempts: { increment: 1 },
-      startedAt: job.startedAt ?? deps.now(),
+      startedAt: deps.now(),
     },
   });
   if (claim.count !== 1) return "ok";
+  const attempt = {
+    id: job.id,
+    workspaceId: job.workspaceId,
+    status: "RUNNING",
+    attempts: job.attempts + 1,
+  } as const;
+  const finalizeFailure = (code: string, message: string) =>
+    failRender(
+      db,
+      { ...attempt, creditsCharged: job.creditsCharged },
+      {
+        code,
+        message,
+        finishedAt: deps.now(),
+      },
+    );
 
   try {
     const params = renderParamsSchema.safeParse(job.params);
@@ -138,7 +165,7 @@ export async function processRenderJob(
       (params.data.editTarget &&
         (job.kind !== "EDIT" || job.variations !== 1 || !params.data.sourceOutputId))
     ) {
-      await finalizeFailure(deps, job, "INVALID_JOB", "This render request is invalid.");
+      await finalizeFailure("INVALID_JOB", "This render request is invalid.");
       return "ok";
     }
 
@@ -179,23 +206,21 @@ export async function processRenderJob(
       });
       if (assessment.decision !== "ready") {
         await finalizeFailure(
-          deps,
-          job,
           assessment.decision === "needs-photo" ? "ROOM_PHOTO_INSUFFICIENT" : "ROOM_ITEMS_DONT_FIT",
           assessment.nextStep,
         );
         return "ok";
       }
       planningPrompt = roomAssessmentPrompt(assessment, dimensionsMm);
-      const latest = await db.renderJob.findFirstOrThrow({
-        where: { id: job.id, workspaceId: job.workspaceId },
-      });
+      const latest = await db.renderJob.findFirst({ where: attempt });
+      if (!latest) return "ok";
       const refreshed = renderParamsSchema.parse(latest.params);
-      const saved = await db.renderJob.update({
-        where: { id: job.id, workspaceId: job.workspaceId },
+      const saved = await db.renderJob.updateMany({
+        where: attempt,
         data: { params: { ...refreshed, renderStage: "generating" } },
       });
-      params.data = renderParamsSchema.parse(saved.params);
+      if (saved.count !== 1) return "ok";
+      params.data = refreshed;
     }
     const directions = Array.from({ length: job.variations }, (_, index) =>
       conceptDirectionFor(outputStyleKey(params.data, job.styleKey, index), index),
@@ -219,6 +244,7 @@ export async function processRenderJob(
     const targeted = params.data.editTarget
       ? await prepareMaskedEdit(source, editTargetRegions(params.data.editTarget))
       : null;
+    if (!(await db.renderJob.findFirst({ where: attempt, select: { id: true } }))) return "ok";
 
     // One call per variation with a distinct emphasis: a single n=4 call
     // returns four near-identical images. EDIT jobs stay a single image.
@@ -301,9 +327,9 @@ export async function processRenderJob(
         report: diversityReport,
       });
 
-    await db.renderOutput.deleteMany({ where: { jobId: job.id } });
+    if (!(await db.renderJob.findFirst({ where: attempt, select: { id: true } }))) return "ok";
 
-    let index = 0;
+    const outputs: { jobId: string; assetId: string; thumbAssetId: string; index: number }[] = [];
     for (const image of result.images) {
       const web = params.data.editTarget
         ? {
@@ -338,18 +364,15 @@ export async function processRenderJob(
       });
       await deps.upload({ key: thumbAsset.storageKey, body: thumb.data, contentType: thumb.mime });
 
-      await db.renderOutput.create({
-        data: {
-          jobId: job.id,
-          assetId: webAsset.id,
-          thumbAssetId: thumbAsset.id,
-          index,
-        },
+      outputs.push({
+        jobId: job.id,
+        assetId: webAsset.id,
+        thumbAssetId: thumbAsset.id,
+        index: outputs.length,
       });
-      index += 1;
     }
 
-    if (index === 0) {
+    if (outputs.length === 0) {
       throw new ProviderError(
         "PROVIDER_EMPTY",
         "The image service returned no images.",
@@ -357,27 +380,42 @@ export async function processRenderJob(
       );
     }
 
-    await db.renderJob.update({
-      where: { id: job.id, workspaceId: job.workspaceId },
-      data: {
-        status: "SUCCEEDED",
-        finishedAt: deps.now(),
-        model: result.model,
-        errorCode: null,
-        errorMessage: null,
-      },
+    await db.$transaction(async (tx) => {
+      const finishedAt = deps.now();
+      const finished = await tx.renderJob.updateMany({
+        where: attempt,
+        data: {
+          status: "SUCCEEDED",
+          finishedAt,
+          model: result.model,
+          errorCode: null,
+          errorMessage: null,
+        },
+      });
+      if (finished.count !== 1) return;
+      await tx.renderOutput.deleteMany({
+        where: { jobId: job.id, job: { workspaceId: job.workspaceId } },
+      });
+      await tx.asset.updateMany({
+        where: {
+          workspaceId: job.workspaceId,
+          id: { in: outputs.flatMap((output) => [output.assetId, output.thumbAssetId]) },
+        },
+        data: { confirmedAt: finishedAt },
+      });
+      await tx.renderOutput.createMany({ data: outputs });
     });
     return "ok";
   } catch (error) {
     const transient = !(error instanceof ProviderError) || error.errorClass === "transient";
     if (transient && !isFinalAttempt) {
-      await db.renderJob.update({
-        where: { id: job.id, workspaceId: job.workspaceId },
+      const requeued = await db.renderJob.updateMany({
+        where: attempt,
         data: { status: "QUEUED", errorCode: null, errorMessage: null },
       });
-      return "retry";
+      return requeued.count === 1 ? "retry" : "ok";
     }
-    await finalizeFailure(deps, job, errorCode(error), safeMessage(error));
+    await finalizeFailure(errorCode(error), safeMessage(error));
     return "ok";
   }
 }
@@ -431,30 +469,6 @@ function buildPromptForJob(
     : withItems;
 }
 
-async function finalizeFailure(
-  deps: RenderJobDeps,
-  job: { id: string; workspaceId: string; creditsCharged: number; status: string },
-  code: string,
-  message: string,
-): Promise<void> {
-  await deps.db.$transaction(async (tx) => {
-    await refundCredits(tx, {
-      workspaceId: job.workspaceId,
-      jobId: job.id,
-      cost: job.creditsCharged,
-    });
-    await tx.renderJob.update({
-      where: { id: job.id, workspaceId: job.workspaceId },
-      data: {
-        status: "FAILED",
-        finishedAt: deps.now(),
-        errorCode: code,
-        errorMessage: message,
-      },
-    });
-  });
-}
-
 async function createAsset(
   db: Prisma,
   input: {
@@ -477,7 +491,6 @@ async function createAsset(
       sizeBytes: input.sizeBytes,
       width: input.width,
       height: input.height,
-      confirmedAt: new Date(),
     },
   });
   const storageKey = buildStorageKey({
@@ -486,7 +499,10 @@ async function createAsset(
     assetId: asset.id,
     mime: input.mime,
   });
-  await db.asset.update({ where: { id: asset.id }, data: { storageKey } });
+  await db.asset.update({
+    where: { id: asset.id, workspaceId: input.workspaceId },
+    data: { storageKey },
+  });
   return { id: asset.id, storageKey };
 }
 async function editVariations(

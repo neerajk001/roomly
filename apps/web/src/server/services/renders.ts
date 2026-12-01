@@ -1,12 +1,15 @@
 import { getServerEnv } from "@roomdesigner/config/env";
+import { createHash, randomUUID } from "node:crypto";
 import {
-  refundCredits,
+  dispatchRender,
   reserveCredits,
   InsufficientCreditsError,
   type Prisma,
   type RenderJob,
   dailyAiSpendMicros,
+  renderDispatchSelect,
 } from "@roomdesigner/db";
+import { logEvent } from "@roomdesigner/shared/logger";
 import { CONSERVATIVE_IMAGE_COST_MICROS, sanitizeInstruction } from "@roomdesigner/ai";
 import {
   designPreferencesSchema,
@@ -29,6 +32,7 @@ import type { ServiceContext } from "./context";
 export const createRenderSchema = z
   .object({
     roomId: z.string().min(1),
+    requestId: z.uuid().optional(),
     kind: z.enum(["RESTYLE", "EDIT"]),
     styleKey: z.string().min(1).max(64).optional(),
     styleKeys: z.array(z.string()).optional(),
@@ -140,6 +144,7 @@ export async function createRender(
   db: Prisma,
   ctx: CreateRenderContext,
   input: CreateRenderInput,
+  allowNewRequest?: () => Promise<boolean>,
 ): Promise<CreatedRender> {
   const parsed = createRenderSchema.safeParse(input);
   if (!parsed.success)
@@ -153,6 +158,65 @@ export async function createRender(
     throw new AppError("EMAIL_NOT_VERIFIED", "Verify your email address first.", 403);
   }
   const configuration = getServerEnv();
+  const submissionKey = input.requestId
+    ? createHash("sha256")
+        .update(JSON.stringify([ctx.userId, input.requestId]))
+        .digest("hex")
+    : null;
+  const submissionHash = submissionKey
+    ? createHash("sha256").update(JSON.stringify(input)).digest("hex")
+    : null;
+  const findSubmission = async (client: Pick<Prisma, "renderJob">) => {
+    if (submissionKey === null) return null;
+    const existing = await client.renderJob.findUnique({
+      where: { workspaceId_submissionKey: { workspaceId: ctx.workspaceId, submissionKey } },
+      select: {
+        ...renderDispatchSelect,
+        submissionHash: true,
+        queueSchema: true,
+        creditsCharged: true,
+      },
+    });
+    if (existing && existing.submissionHash !== submissionHash)
+      throw new AppError(
+        "CONFLICT",
+        "This render request was already used for different options.",
+        409,
+      );
+    return existing;
+  };
+  const acknowledge = async (
+    job: Pick<RenderJob, keyof typeof renderDispatchSelect | "queueSchema" | "creditsCharged">,
+  ): Promise<CreatedRender> => {
+    if (job.queueSchema === configuration.QUEUE_SCHEMA) {
+      try {
+        await dispatchRender(db, job, enqueueRender);
+      } catch {
+        // The worker can dispatch this committed job even if the web process exits.
+        logEvent("warn", "render_dispatch_pending", { jobId: job.id });
+      }
+    }
+    const balance = await db.creditLedger.aggregate({
+      where: { workspaceId: ctx.workspaceId },
+      _sum: { delta: true },
+    });
+    return {
+      jobId: job.id,
+      creditsCharged: job.creditsCharged,
+      balanceAfter: balance._sum.delta ?? 0,
+    };
+  };
+  const existing = await findSubmission(db);
+  if (existing) return acknowledge(existing);
+  if (allowNewRequest && !(await allowNewRequest())) {
+    const replay = await findSubmission(db);
+    if (replay) return acknowledge(replay);
+    throw new AppError(
+      "RATE_LIMITED",
+      "Too many generation requests. Please try again later.",
+      429,
+    );
+  }
   await requireBillingClear(db, ctx);
   if (input.quality === "final") await requirePlan(db, ctx, "high-quality");
   if (input.variations > 3) await requirePlan(db, ctx, "four-variations");
@@ -281,15 +345,24 @@ export async function createRender(
 
   const env = getServerEnv();
 
-  let created: RenderJob;
+  let created: Parameters<typeof acknowledge>[0];
   try {
     created = await db.$transaction(async (tx) => {
+      if (submissionKey !== null) {
+        await tx.$queryRaw`SELECT id FROM "Workspace" WHERE id = ${ctx.workspaceId} FOR UPDATE`;
+        const replay = await findSubmission(tx);
+        if (replay) return replay;
+      }
       const job = await tx.renderJob.create({
         data: {
           workspaceId: ctx.workspaceId,
           roomId: room.id,
           kind: input.kind,
           status: "QUEUED",
+          submissionKey,
+          submissionHash,
+          queueSchema: configuration.QUEUE_SCHEMA,
+          queueMessageId: randomUUID(),
           styleKey,
           instruction,
           params: {
@@ -335,30 +408,5 @@ export async function createRender(
     throw error;
   }
 
-  try {
-    await enqueueRender(created.id);
-  } catch {
-    await db.renderJob.update({
-      where: { id: created.id },
-      data: {
-        status: "FAILED",
-        errorCode: "QUEUE_UNAVAILABLE",
-        errorMessage: "The render queue is unavailable.",
-        finishedAt: new Date(),
-      },
-    });
-    await refundCredits(db, { workspaceId: ctx.workspaceId, jobId: created.id, cost });
-    throw new AppError("SERVICE_BUSY", "Renders are temporarily unavailable. Try again.", 503);
-  }
-
-  const balance = await db.creditLedger.aggregate({
-    where: { workspaceId: ctx.workspaceId },
-    _sum: { delta: true },
-  });
-
-  return {
-    jobId: created.id,
-    creditsCharged: cost,
-    balanceAfter: balance._sum.delta ?? 0,
-  };
+  return acknowledge(created);
 }

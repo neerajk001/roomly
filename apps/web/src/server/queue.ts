@@ -1,4 +1,5 @@
 import { getServerEnv } from "@roomdesigner/config/env";
+import type { SendRender } from "@roomdesigner/db";
 import { QUEUE_RENDER_GENERATE, RENDER_QUEUE_OPTIONS } from "@roomdesigner/shared";
 import { PgBoss } from "pg-boss";
 
@@ -16,8 +17,13 @@ async function startBoss(): Promise<PgBoss> {
   boss.on("error", (error) => {
     console.error(JSON.stringify({ channel: "queue", event: "error", message: error.message }));
   });
-  await boss.start();
-  await boss.createQueue(QUEUE_RENDER_GENERATE, RENDER_QUEUE_OPTIONS);
+  try {
+    await boss.start();
+    await boss.createQueue(QUEUE_RENDER_GENERATE, RENDER_QUEUE_OPTIONS);
+  } catch (error) {
+    await boss.stop().catch(() => undefined);
+    throw error;
+  }
   return boss;
 }
 
@@ -26,19 +32,23 @@ export function getBoss(): Promise<PgBoss> {
   if (globalForQueue.roomlyBoss !== undefined) {
     return Promise.resolve(globalForQueue.roomlyBoss);
   }
-  globalForQueue.roomlyBossStarting ??= startBoss().then((boss) => {
-    globalForQueue.roomlyBoss = boss;
-    return boss;
-  });
+  globalForQueue.roomlyBossStarting ??= startBoss()
+    .then((boss) => {
+      globalForQueue.roomlyBoss = boss;
+      return boss;
+    })
+    .catch((error: unknown) => {
+      delete globalForQueue.roomlyBossStarting;
+      throw error;
+    });
   return globalForQueue.roomlyBossStarting;
 }
 
-/** Enqueues a render; the singleton key prevents duplicate deliveries. */
-export async function enqueueRender(jobId: string): Promise<void> {
+export const enqueueRender: SendRender = async ({ jobId, workspaceId, messageId }) => {
   const boss = await getBoss();
   await boss.send(
     QUEUE_RENDER_GENERATE,
-    { jobId },
-    { singletonKey: jobId, ...RENDER_QUEUE_OPTIONS },
+    { jobId, workspaceId },
+    { ...RENDER_QUEUE_OPTIONS, id: messageId },
   );
-}
+};

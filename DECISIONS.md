@@ -1022,3 +1022,17 @@ Provisional decisions: no new dependencies beyond the stack; logo uploads reuse 
   `saas-native-backend`/`-admin`), so the web container is now published on
   `127.0.0.1:5001` and the Nginx vhost must use `proxy_pass http://127.0.0.1:5001`.
   Internal container port stays 3000, so the healthcheck is unchanged.
+
+## 2026-12-01 — Durable render dispatch and recovery (V2 follow-up)
+
+- Treat the render row as the dispatch outbox so job creation and the credit debit commit together.
+- Record a separate pg-boss message UUID and queue schema for retryable dispatch.
+- Keep fast dispatch on submission and reconcile pending dispatches in the worker.
+- Use pg-boss's custom job ID for deduplication. A singleton key alone does not dedupe the standard queue.
+- Scope replay identity to the workspace and user and reject reuse with different options.
+- Retry an ambiguous browser response once with the same submission key.
+- Use the render attempt counter to guard worker completion, retry, and final failure.
+- Publish output references and confirm staged assets in the successful completion transaction.
+- Reconcile stale queued and running jobs with a conditional status update and atomic refund.
+- Keep existing jobs readable and recover stale legacy jobs on the default queue.
+- Verify the migration, concurrent replay, queue recovery, late completion and fake-provider flows.

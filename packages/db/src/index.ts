@@ -34,3 +34,4 @@ export type TransactionClient = Omit<
 
 export { InsufficientCreditsError, getBalance, refundCredits, reserveCredits } from "./credits";
 export { dailyAiSpendMicros } from "./ai-spend";
+export { dispatchRender, failRender, renderDispatchSelect, type SendRender } from "./render-jobs";

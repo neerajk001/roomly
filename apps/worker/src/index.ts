@@ -10,7 +10,7 @@ import {
 import { deleteObject, getObject, putObject } from "@roomdesigner/storage";
 import { startHealthServer } from "./health";
 import { cleanupUnconfirmedAssets } from "./jobs/cleanup-assets";
-import { recoverStuckJobs } from "./jobs/recover-stuck";
+import { dispatchPendingRenders, recoverStuckJobs } from "./jobs/recover-stuck";
 import { processRenderJob } from "./jobs/render-generate";
 import { createBoss } from "./queue";
 import { processProposalEmails } from "./jobs/proposal-emails";
@@ -76,6 +76,8 @@ async function main(): Promise<void> {
         },
         {
           jobId: parsed.data.jobId,
+          workspaceId: parsed.data.workspaceId,
+          queueSchema: env.QUEUE_SCHEMA,
           retryCount: job.retryCount,
           retryLimit: RETRY_LIMIT,
         },
@@ -92,10 +94,26 @@ async function main(): Promise<void> {
     }
   });
 
+  await boss.createQueue("render.dispatch-pending");
+  await boss.schedule("render.dispatch-pending", "* * * * *");
+  await boss.work("render.dispatch-pending", async () => {
+    const result = await dispatchPendingRenders({
+      db: prisma,
+      queueSchema: env.QUEUE_SCHEMA,
+      send: ({ jobId, workspaceId, messageId }) =>
+        boss.send(QUEUE_RENDER_GENERATE, { jobId, workspaceId }, { id: messageId }),
+    });
+    if (result.dispatched > 0 || result.failed > 0) log("render_dispatch", result);
+  });
+
   await boss.createQueue(QUEUE_RECOVER_STUCK);
   await boss.schedule(QUEUE_RECOVER_STUCK, "*/10 * * * *");
   await boss.work<unknown>(QUEUE_RECOVER_STUCK, async () => {
-    const recovered = await recoverStuckJobs({ db: prisma, now: new Date() });
+    const recovered = await recoverStuckJobs({
+      db: prisma,
+      now: new Date(),
+      queueSchema: env.QUEUE_SCHEMA,
+    });
     await prisma.rateLimit.deleteMany({
       where: { resetAt: { lt: new Date(Date.now() - 24 * 60 * 60 * 1000) } },
     });

@@ -6,7 +6,10 @@ export const QUEUE_CLEANUP_UNCONFIRMED = "assets.cleanup-unconfirmed";
 export const QUEUE_RECOVER_STUCK = "render.recover-stuck";
 
 /** Only the job id travels through the queue. */
-export const renderJobPayloadSchema = z.object({ jobId: z.string().min(1) });
+export const renderJobPayloadSchema = z.object({
+  jobId: z.string().min(1),
+  workspaceId: z.string().min(1).optional(), // legacy queue messages omit the workspace
+});
 export type RenderJobPayload = z.infer<typeof renderJobPayloadSchema>;
 
 /**

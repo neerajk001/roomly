@@ -6,6 +6,7 @@ import { getProject } from "./projects";
 import { createRender } from "./renders";
 import { listRoomRenderJobs } from "./render-history";
 import { submitBrief } from "./briefs";
+import { enqueueRender } from "../queue";
 
 vi.mock("../queue", () => ({ enqueueRender: vi.fn().mockResolvedValue(undefined) }));
 
@@ -84,6 +85,54 @@ describe("createRoom", () => {
       where: { id: render.jobId, workspaceId },
     });
     expect(job.sourceAssetId).toBe(ids[1]);
+
+    const request = {
+      roomId: room.id,
+      kind: "RESTYLE",
+      styleKey: "modern",
+      quality: "draft",
+      variations: 1,
+      requestId: crypto.randomUUID(),
+    } as const;
+    const verified = { ...ctx(), emailVerified: true };
+    const send = vi.mocked(enqueueRender);
+    send.mockRejectedValue(new Error("queue unavailable"));
+    let first;
+    let replay;
+    try {
+      [first, replay] = await Promise.all([
+        createRender(prisma, verified, request),
+        createRender(prisma, verified, request),
+      ]);
+    } finally {
+      send.mockResolvedValue(undefined);
+    }
+    expect(replay.jobId).toBe(first.jobId);
+    expect(
+      await prisma.renderJob.findFirst({
+        where: { id: first.jobId, workspaceId },
+      }),
+    ).toMatchObject({ status: "QUEUED", dispatchedAt: null });
+    expect(
+      await prisma.creditLedger.count({
+        where: { workspaceId, reason: "RENDER_RESERVE", refId: first.jobId },
+      }),
+    ).toBe(1);
+    await expect(
+      createRender(prisma, verified, { ...request, notes: "different" }),
+    ).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
+    const denyNew = vi.fn().mockResolvedValue(false);
+    await expect(createRender(prisma, verified, request, denyNew)).resolves.toMatchObject({
+      jobId: first.jobId,
+    });
+    expect(denyNew).not.toHaveBeenCalled();
+    expect(
+      await prisma.renderJob.findFirst({
+        where: { id: first.jobId, workspaceId },
+      }),
+    ).toMatchObject({ dispatchedAt: expect.any(Date) });
   });
   it("creates a named project and first room together, and rejects another workspace's client", async () => {
     const client = await prisma.client.create({ data: { workspaceId, name: "Quick client" } });

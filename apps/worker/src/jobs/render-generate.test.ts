@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createDemoRoomAssessmentProvider } from "@roomdesigner/ai";
 import { processRenderJob, type RenderJobDeps } from "./render-generate";
 import { claimDiversityRetry, recordDiversityResult } from "./diversity-retry";
+import { dispatchPendingRenders, recoverStuckJobs } from "./recover-stuck";
 
 interface Fixture {
   workspaceId: string;
@@ -141,6 +142,107 @@ async function balance(workspaceId: string): Promise<number> {
 }
 
 describe("processRenderJob", () => {
+  it("re-dispatches an unacknowledged job with the same message ID and refunds it once if it never runs", async () => {
+    const fixture = await createFixture();
+    const where = { id: fixture.jobId, workspaceId: fixture.workspaceId };
+    const queueSchema = "pgboss_test_" + crypto.randomUUID().replaceAll("-", "");
+    const queueMessageId = crypto.randomUUID();
+    const send = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("acknowledgement lost"))
+      .mockResolvedValueOnce(null); // pg-boss found the original message ID
+    const now = new Date();
+    try {
+      await prisma.renderJob.update({
+        where,
+        data: { queueSchema, queueMessageId, createdAt: new Date(now.getTime() - 61 * 60_000) },
+      });
+      const deps = { db: prisma, queueSchema, send };
+      await expect(
+        dispatchPendingRenders({ ...deps, queueSchema: "other_test_queue" }),
+      ).resolves.toEqual({ dispatched: 0, failed: 0 });
+      await expect(dispatchPendingRenders(deps)).resolves.toEqual({ dispatched: 0, failed: 1 });
+      expect(await prisma.renderJob.findFirst({ where })).toMatchObject({ dispatchedAt: null });
+      await expect(dispatchPendingRenders(deps)).resolves.toEqual({ dispatched: 1, failed: 0 });
+      await expect(dispatchPendingRenders(deps)).resolves.toEqual({ dispatched: 0, failed: 0 });
+      expect(send.mock.calls).toEqual(
+        Array(2).fill([
+          {
+            jobId: fixture.jobId,
+            workspaceId: fixture.workspaceId,
+            messageId: queueMessageId,
+          },
+        ]),
+      );
+      const counts = await Promise.all([
+        recoverStuckJobs({ db: prisma, now, queueSchema }),
+        recoverStuckJobs({ db: prisma, now, queueSchema }),
+      ]);
+      expect(counts.sort()).toEqual([0, 1]);
+      expect(await prisma.renderJob.findFirst({ where })).toMatchObject({
+        status: "FAILED",
+        errorCode: "QUEUE_TIMEOUT",
+      });
+      expect(await refundCount(fixture.jobId)).toBe(1);
+      expect(await balance(fixture.workspaceId)).toBe(4);
+    } finally {
+      await cleanup(fixture);
+    }
+  });
+
+  it("keeps a recovered job failed when its original worker completes uploads late", async () => {
+    const fixture = await createFixture(1);
+    const where = { id: fixture.jobId, workspaceId: fixture.workspaceId };
+    const queueSchema = "pgboss_test_" + crypto.randomUUID().replaceAll("-", "");
+    const startedAt = new Date();
+    const recoveryAt = new Date(startedAt.getTime() + 11 * 60_000);
+    try {
+      await prisma.renderJob.update({ where, data: { queueSchema, variations: 1 } });
+      const deps = depsWith(createFakeProvider());
+      let uploads = 0;
+      await expect(
+        processRenderJob(
+          {
+            ...deps,
+            now: () => startedAt,
+            async upload() {
+              uploads++;
+              if (uploads === 2)
+                await expect(
+                  recoverStuckJobs({ db: prisma, now: recoveryAt, queueSchema }),
+                ).resolves.toBe(1);
+            },
+          },
+          {
+            jobId: fixture.jobId,
+            workspaceId: fixture.workspaceId,
+            queueSchema,
+            retryCount: 0,
+            retryLimit: 2,
+          },
+        ),
+      ).resolves.toBe("ok");
+      expect(uploads).toBe(2);
+      expect(
+        await prisma.renderJob.findFirst({
+          where,
+          include: { outputs: true },
+        }),
+      ).toMatchObject({ status: "FAILED", errorCode: "STUCK", outputs: [] });
+      expect(
+        await prisma.asset.count({
+          where: {
+            workspaceId: fixture.workspaceId,
+            kind: { in: ["RENDER", "THUMBNAIL"] },
+            confirmedAt: null,
+          },
+        }),
+      ).toBe(2);
+      expect(await refundCount(fixture.jobId)).toBe(1);
+    } finally {
+      await cleanup(fixture);
+    }
+  });
   it("generates a partial room view with uncertain fit while preserving visible-space constraints", async () => {
     const fixture = await createFixture(1);
     const fake = createFakeProvider();

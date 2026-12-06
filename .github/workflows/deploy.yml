@@ -141,6 +141,11 @@ jobs:
             cd "$APP_DIR"
             test -f docker-compose.prod.yml
             test -f .env.production
+            umask 077
+            state_dir="${HOME:?}/.roomdesigner-deploy"
+            mkdir -p "$state_dir"
+            probe="$(mktemp "$state_dir/.write-check.XXXXXX")"
+            rm -- "$probe"
             signup_free_credits="$(sed -n 's/^SIGNUP_FREE_CREDITS=//p' .env.production | head -n 1)"
             test "$signup_free_credits" = "3" || {
               echo "SIGNUP_FREE_CREDITS must be 3 before deployment" >&2
@@ -287,8 +292,13 @@ jobs:
             }
             previous_tag="$previous_web_tag"
             umask 077
-            printf '%s\n' "$previous_tag" > .previous-image-tag.tmp
-            mv .previous-image-tag.tmp .previous-image-tag
+            state_dir="${HOME:?}/.roomdesigner-deploy"
+            rollback_tag_file="$state_dir/previous-image-tag"
+            temp_tag_file="$(mktemp "$state_dir/.previous-image-tag.XXXXXX")"
+            trap 'rm -f -- "$temp_tag_file"' EXIT
+            printf '%s\n' "$previous_tag" > "$temp_tag_file"
+            mv -fT -- "$temp_tag_file" "$rollback_tag_file"
+            trap - EXIT
 
             compose config --quiet
             resolved_images="$(compose config --images)"
@@ -352,9 +362,11 @@ jobs:
             APP_DIR="${{ secrets.VPS_APP_DIR }}"
             APP_DIR="${APP_DIR:-/opt/roomdesigner}"
             cd "$APP_DIR"
-            test -s .previous-image-tag || { echo ".previous-image-tag is missing" >&2; exit 1; }
+            rollback_tag_file="${HOME:?}/.roomdesigner-deploy/previous-image-tag"
+            test -s "$rollback_tag_file" || { echo "Previous rollback tag is missing" >&2; exit 1; }
             export GHCR_OWNER="$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')"
-            export IMAGE_TAG="$(cat .previous-image-tag)"
+            IMAGE_TAG="$(cat -- "$rollback_tag_file")"
+            export IMAGE_TAG
             security_options="$(docker --context private info --format '{{json .SecurityOptions}}')"
             echo "$security_options" | grep -q '"name=rootless"' || {
               echo "Docker context 'private' is not rootless; refusing fallback" >&2

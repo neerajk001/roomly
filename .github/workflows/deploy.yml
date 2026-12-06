@@ -152,7 +152,7 @@ jobs:
               echo "Docker context 'private' is unavailable or is not rootless; refusing fallback" >&2
               exit 1
             }
-            port_owners="$(docker --context private ps --filter publish=127.0.0.1:5001 --format '{{.Names}}')"
+            port_owners="$(docker --context private ps --filter publish=5001 --format '{{.Names}}')"
             for port_owner in ${port_owners}; do
               test "$port_owner" = "roomdesigner-web-1" || {
                 echo "127.0.0.1:5001 is occupied by unexpected private container '$port_owner'" >&2

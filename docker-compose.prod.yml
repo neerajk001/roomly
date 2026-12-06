@@ -5,12 +5,12 @@
 #
 # Usage on the VPS:
 #   cp deploy/.env.production.example .env.production  # fill in real values
-#   IMAGE_TAG=<git-sha> docker compose --env-file .env.production -f docker-compose.prod.yml pull
-#   IMAGE_TAG=<git-sha> docker compose --env-file .env.production -f docker-compose.prod.yml up -d --wait
+#   IMAGE_TAG=<git-sha> docker --context private compose -p roomdesigner --env-file .env.production -f docker-compose.prod.yml pull
+#   IMAGE_TAG=<git-sha> docker --context private compose -p roomdesigner --env-file .env.production -f docker-compose.prod.yml up -d --wait
 #
 # Migrations are normally run by CI before the new version starts. For a
 # manual release use:
-#   docker compose --env-file .env.production -f docker-compose.prod.yml --profile tools run --rm migrate
+#   docker --context private compose -p roomdesigner --env-file .env.production -f docker-compose.prod.yml --profile tools run --rm migrate
 name: roomdesigner
 
 services:

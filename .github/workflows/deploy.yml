@@ -18,6 +18,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
+  actions: read
   contents: read
   packages: write
 
@@ -46,6 +47,24 @@ jobs:
         run: |
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+
+      - name: Verify successful CI for manual release
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_SHA: ${{ steps.vars.outputs.sha }}
+        run: |
+          run_id="$(
+            gh api \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              "/repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${RELEASE_SHA}&status=completed&per_page=100" \
+              --jq '[.workflow_runs[] | select(.conclusion == "success")][0].id // empty'
+          )"
+          if [ -z "${run_id}" ]; then
+            echo "::error::No successful CI run exists for ${RELEASE_SHA}"
+            exit 1
+          fi
+          echo "Using successful CI run ${run_id} for ${RELEASE_SHA}"
 
       - uses: pnpm/action-setup@v4
 
@@ -107,6 +126,47 @@ jobs:
           provenance: true
           sbom: true
 
+      - name: Preflight Hostinger rootless Docker
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          command_timeout: 2m
+          script: |
+            set -euo pipefail
+            APP_DIR="${{ secrets.VPS_APP_DIR }}"
+            APP_DIR="${APP_DIR:-/opt/roomdesigner}"
+            cd "$APP_DIR"
+            test -f docker-compose.prod.yml
+            test -f .env.production
+            signup_free_credits="$(sed -n 's/^SIGNUP_FREE_CREDITS=//p' .env.production | head -n 1)"
+            test "$signup_free_credits" = "3" || {
+              echo "SIGNUP_FREE_CREDITS must be 3 before deployment" >&2
+              exit 1
+            }
+            security_options="$(docker --context private info --format '{{json .SecurityOptions}}')"
+            echo "Docker security options: ${security_options}"
+            echo "$security_options" | grep -q '"name=rootless"' || {
+              echo "Docker context 'private' is unavailable or is not rootless; refusing fallback" >&2
+              exit 1
+            }
+            port_owners="$(docker --context private ps --filter publish=127.0.0.1:5001 --format '{{.Names}}')"
+            for port_owner in ${port_owners}; do
+              test "$port_owner" = "roomdesigner-web-1" || {
+                echo "127.0.0.1:5001 is occupied by unexpected private container '$port_owner'" >&2
+                exit 1
+              }
+            done
+            export GHCR_OWNER="$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')"
+            export IMAGE_TAG="${{ steps.vars.outputs.sha }}"
+            docker --context private compose \
+              -p roomdesigner \
+              --env-file .env.production \
+              -f docker-compose.prod.yml \
+              config --quiet
+
       - name: Apply migrations
         env:
           # Neon's direct (non-pooled) URL.
@@ -118,7 +178,8 @@ jobs:
           fi
           pnpm --filter @roomdesigner/db exec prisma migrate deploy
 
-      - name: Deploy stack on Hostinger VPS
+      - name: Deploy stack on Hostinger rootless Docker
+        id: remote-deploy
         uses: appleboy/ssh-action@v1
         with:
           host: ${{ secrets.VPS_HOST }}
@@ -130,34 +191,195 @@ jobs:
             set -euo pipefail
             APP_DIR="${{ secrets.VPS_APP_DIR }}"
             APP_DIR="${APP_DIR:-/opt/roomdesigner}"
+            DOCKER_CONTEXT="private"
+            COMPOSE_PROJECT="roomdesigner"
+            COMPOSE_FILE="docker-compose.prod.yml"
             cd "$APP_DIR"
-            test -f docker-compose.prod.yml || { echo "docker-compose.prod.yml missing in $APP_DIR"; exit 1; }
+            test -f "$COMPOSE_FILE" || { echo "$COMPOSE_FILE missing in $APP_DIR"; exit 1; }
             test -f .env.production || { echo ".env.production missing in $APP_DIR"; exit 1; }
 
             export GHCR_OWNER="$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')"
             export IMAGE_TAG="${{ steps.vars.outputs.sha }}"
+            NEW_WEB_IMAGE="ghcr.io/${GHCR_OWNER}/roomdesigner-web:${IMAGE_TAG}"
+            NEW_WORKER_IMAGE="ghcr.io/${GHCR_OWNER}/roomdesigner-worker:${IMAGE_TAG}"
 
-            echo "${{ secrets.VPS_GHCR_TOKEN || secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-            docker compose --env-file .env.production -f docker-compose.prod.yml pull web worker
-            docker compose --env-file .env.production -f docker-compose.prod.yml up -d --remove-orphans --wait --wait-timeout 180 web worker
-            docker image prune -f --filter "until=168h"
+            compose() {
+              docker --context "$DOCKER_CONTEXT" compose \
+                -p "$COMPOSE_PROJECT" \
+                --env-file .env.production \
+                -f "$COMPOSE_FILE" \
+                "$@"
+            }
+
+            verify_rootless() {
+              security_options="$(docker --context "$DOCKER_CONTEXT" info --format '{{json .SecurityOptions}}')" || return 1
+              echo "Docker security options: ${security_options}"
+              echo "$security_options" | grep -q '"name=rootless"' || {
+                echo "Docker context '$DOCKER_CONTEXT' is not a rootless daemon" >&2
+                return 1
+              }
+            }
+
+            service_health() {
+              service="$1"
+              expected_image="$2"
+              container_id="$(compose ps -q "$service")"
+              test -n "$container_id" || {
+                echo "No container found for service '$service'" >&2
+                return 1
+              }
+              health="$(
+                docker --context "$DOCKER_CONTEXT" inspect \
+                  --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' \
+                  "$container_id"
+              )"
+              test "$health" = "healthy" || {
+                echo "Service '$service' is '$health', expected 'healthy'" >&2
+                return 1
+              }
+              running_image="$(docker --context "$DOCKER_CONTEXT" inspect --format '{{.Config.Image}}' "$container_id")"
+              test "$running_image" = "$expected_image" || {
+                echo "Service '$service' uses '$running_image', expected '$expected_image'" >&2
+                return 1
+              }
+            }
+
+            verify_local_release() {
+              service_health web "ghcr.io/${GHCR_OWNER}/roomdesigner-web:${IMAGE_TAG}" || return 1
+              service_health worker "ghcr.io/${GHCR_OWNER}/roomdesigner-worker:${IMAGE_TAG}" || return 1
+              response="$(curl -fsS --retry 5 --retry-all-errors --retry-delay 2 http://127.0.0.1:5001/api/health)" || return 1
+              echo "$response" | grep -Eq '"ok"[[:space:]]*:[[:space:]]*true' || return 1
+              echo "$response" | grep -Fq "\"build\":\"${IMAGE_TAG}\"" || {
+                echo "Local health endpoint does not report build ${IMAGE_TAG}: ${response}" >&2
+                return 1
+              }
+            }
+
+            rollback_previous_release() {
+              previous_tag="$1"
+              echo "Rolling back RoomDesigner web and worker to ${previous_tag}" >&2
+              export IMAGE_TAG="$previous_tag"
+              compose config --quiet || return 1
+              compose pull web worker || return 1
+              compose up -d --remove-orphans --wait --wait-timeout 180 web worker || return 1
+              verify_local_release || return 1
+            }
+
+            verify_rootless || {
+              echo "Rootless Docker preflight failed; refusing to use the default daemon" >&2
+              exit 1
+            }
+            docker --context "$DOCKER_CONTEXT" compose version
+
+            current_web_id="$(compose ps -q web 2>/dev/null || true)"
+            current_worker_id="$(compose ps -q worker 2>/dev/null || true)"
+            test -n "$current_web_id" && test -n "$current_worker_id" || {
+              echo "Existing RoomDesigner containers were not found in project '$COMPOSE_PROJECT'; refusing a deploy without a rollback target" >&2
+              exit 1
+            }
+            previous_web_image="$(docker --context "$DOCKER_CONTEXT" inspect --format '{{.Config.Image}}' "$current_web_id")"
+            previous_worker_image="$(docker --context "$DOCKER_CONTEXT" inspect --format '{{.Config.Image}}' "$current_worker_id")"
+            previous_web_tag="${previous_web_image##*:}"
+            previous_worker_tag="${previous_worker_image##*:}"
+            test -n "$previous_web_tag" && test "$previous_web_tag" = "$previous_worker_tag" || {
+              echo "Existing web and worker image tags differ; refusing a deploy without a coherent rollback target" >&2
+              exit 1
+            }
+            previous_tag="$previous_web_tag"
+            umask 077
+            printf '%s\n' "$previous_tag" > .previous-image-tag.tmp
+            mv .previous-image-tag.tmp .previous-image-tag
+
+            compose config --quiet
+            resolved_images="$(compose config --images)"
+            echo "$resolved_images" | grep -Fxq "$NEW_WEB_IMAGE" || {
+              echo "Compose did not resolve the expected web image: $NEW_WEB_IMAGE" >&2
+              exit 1
+            }
+            echo "$resolved_images" | grep -Fxq "$NEW_WORKER_IMAGE" || {
+              echo "Compose did not resolve the expected worker image: $NEW_WORKER_IMAGE" >&2
+              exit 1
+            }
+
+            echo "${{ secrets.VPS_GHCR_TOKEN || secrets.GITHUB_TOKEN }}" | \
+              docker --context "$DOCKER_CONTEXT" login ghcr.io -u "${{ github.actor }}" --password-stdin
+            compose pull web worker
+            if ! compose up -d --remove-orphans --wait --wait-timeout 180 web worker || ! verify_local_release; then
+              echo "Deployment validation failed; collecting RoomDesigner logs" >&2
+              compose logs --no-color --tail 200 web worker || true
+              rollback_previous_release "$previous_tag" || {
+                echo "Automatic rollback also failed; manual intervention is required" >&2
+                exit 1
+              }
+              echo "Deployment failed and was rolled back to ${previous_tag}" >&2
+              exit 1
+            fi
+            compose ps
 
       - name: Smoke test production health
+        id: public-smoke
         env:
           PRODUCTION_URL: ${{ secrets.PRODUCTION_URL }}
+          RELEASE_SHA: ${{ steps.vars.outputs.sha }}
         run: |
           if [ -z "${PRODUCTION_URL}" ]; then
-            echo "::warning::PRODUCTION_URL is not set; skipping the public smoke test"
-            exit 0
+            echo "::error::PRODUCTION_URL is required for production deployment"
+            exit 1
           fi
           for attempt in $(seq 1 30); do
-            status="$(curl -fsS -o /dev/null -w '%{http_code}' "${PRODUCTION_URL%/}/api/health" || true)"
-            if [ "${status}" = "200" ]; then
+            response="$(curl -fsS "${PRODUCTION_URL%/}/api/health" || true)"
+            if echo "$response" | grep -Fq "\"build\":\"${RELEASE_SHA}\""; then
               echo "Production health check passed (attempt ${attempt})"
               exit 0
             fi
-            echo "Attempt ${attempt}: /api/health returned ${status:-no response}"
+            echo "Attempt ${attempt}: /api/health did not report build ${RELEASE_SHA}"
             sleep 10
           done
           echo "::error::Production health check failed after 5 minutes"
           exit 1
+
+      - name: Roll back after failed public smoke test
+        if: always() && steps.remote-deploy.outcome == 'success' && steps.public-smoke.outcome == 'failure'
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          command_timeout: 10m
+          script: |
+            set -euo pipefail
+            APP_DIR="${{ secrets.VPS_APP_DIR }}"
+            APP_DIR="${APP_DIR:-/opt/roomdesigner}"
+            cd "$APP_DIR"
+            test -s .previous-image-tag || { echo ".previous-image-tag is missing" >&2; exit 1; }
+            export GHCR_OWNER="$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')"
+            export IMAGE_TAG="$(cat .previous-image-tag)"
+            security_options="$(docker --context private info --format '{{json .SecurityOptions}}')"
+            echo "$security_options" | grep -q '"name=rootless"' || {
+              echo "Docker context 'private' is not rootless; refusing fallback" >&2
+              exit 1
+            }
+            echo "${{ secrets.VPS_GHCR_TOKEN || secrets.GITHUB_TOKEN }}" | \
+              docker --context private login ghcr.io -u "${{ github.actor }}" --password-stdin
+            docker --context private compose \
+              -p roomdesigner \
+              --env-file .env.production \
+              -f docker-compose.prod.yml \
+              config --quiet
+            docker --context private compose \
+              -p roomdesigner \
+              --env-file .env.production \
+              -f docker-compose.prod.yml \
+              pull web worker
+            docker --context private compose \
+              -p roomdesigner \
+              --env-file .env.production \
+              -f docker-compose.prod.yml \
+              up -d --remove-orphans --wait --wait-timeout 180 web worker
+            response="$(curl -fsS --retry 5 --retry-all-errors --retry-delay 2 http://127.0.0.1:5001/api/health)"
+            echo "$response" | grep -Fq "\"build\":\"${IMAGE_TAG}\"" || {
+              echo "Rollback health endpoint does not report ${IMAGE_TAG}: ${response}" >&2
+              exit 1
+            }
+            echo "Rolled back RoomDesigner to ${IMAGE_TAG} after public smoke-test failure."

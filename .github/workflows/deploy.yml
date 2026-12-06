@@ -329,15 +329,11 @@ jobs:
       - name: Smoke test production health
         id: public-smoke
         env:
-          PRODUCTION_URL: ${{ secrets.PRODUCTION_URL }}
+          PRODUCTION_URL: ${{ secrets.PRODUCTION_URL || 'https://roomly.neerajx.site' }}
           RELEASE_SHA: ${{ steps.vars.outputs.sha }}
         run: |
-          if [ -z "${PRODUCTION_URL}" ]; then
-            echo "::error::PRODUCTION_URL is required for production deployment"
-            exit 1
-          fi
           for attempt in $(seq 1 30); do
-            response="$(curl -fsS "${PRODUCTION_URL%/}/api/health" || true)"
+            response="$(curl -fsS --connect-timeout 5 --max-time 10 "${PRODUCTION_URL%/}/api/health" || true)"
             if echo "$response" | grep -Fq "\"build\":\"${RELEASE_SHA}\""; then
               echo "Production health check passed (attempt ${attempt})"
               exit 0

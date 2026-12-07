@@ -16,7 +16,7 @@
     "@types/node": "catalog:",
     "eslint": "catalog:",
     "eslint-config-prettier": "catalog:",
-    "sharp": "^0.35.5",
+    "sharp": "^0.35.6",
     "tsx": "catalog:",
     "typescript": "catalog:",
     "typescript-eslint": "catalog:",
@@ -28,7 +28,7 @@
     "@roomdesigner/db": "workspace:*",
     "@roomdesigner/shared": "workspace:*",
     "@roomdesigner/storage": "workspace:*",
-    "pg-boss": "^12.38.0",
+    "pg-boss": "^12.41.0",
     "zod": "catalog:"
   }
 }

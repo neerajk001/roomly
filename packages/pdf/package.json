@@ -22,8 +22,8 @@
     "@types/react": "^19"
   },
   "dependencies": {
-    "@react-pdf/renderer": "^4.9.0",
+    "@react-pdf/renderer": "^4.9.2",
     "@roomdesigner/config": "workspace:*",
-    "react": "19.3.0"
+    "react": "19.3.1"
   }
 }
